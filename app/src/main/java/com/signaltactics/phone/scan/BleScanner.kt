@@ -87,7 +87,7 @@ class BleScanner(
         )
 
         /** Walk length-prefixed AD structures; malformed tails are dropped. */
-        fun parseAdStructures(bytes: ByteArray): Parsed {
+        internal fun parseAdStructures(bytes: ByteArray): Parsed {
             var name: String? = null
             var txPower: Int? = null
             val manufacturer = linkedMapOf<Int, ByteArray>()
