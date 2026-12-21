@@ -19,9 +19,9 @@ class AdStructureParserTest {
     @Test
     fun parsesNameTxPowerAndManufacturer() {
         val bytes = ad(
-            byteArrayOf(0x09) + "TestDev".toByteArray(),          // complete local name
-            byteArrayOf(0x0A, 0xEC.toByte()),                     // txPower -20
-            byteArrayOf(0xFF, 0x4C.toByte(), 0x00, 0x01, 0x02),   // Apple 0x004C, data 01 02
+            byteArrayOf(0x09.toByte()) + "TestDev".toByteArray(),          // complete local name
+            byteArrayOf(0x0A.toByte(), 0xEC.toByte()),                     // txPower -20
+            byteArrayOf(0xFF.toByte(), 0x4C.toByte(), 0x00.toByte(), 0x01.toByte(), 0x02.toByte()),   // Apple 0x004C, data 01 02
         )
         val parsed = BleScanner.parseAdStructures(bytes)
         assertEquals("TestDev", parsed.name)
@@ -32,8 +32,8 @@ class AdStructureParserTest {
     @Test
     fun parses16BitServiceUuidAndServiceData() {
         val bytes = ad(
-            byteArrayOf(0x03, 0x0D.toByte(), 0x18),               // 0x180D
-            byteArrayOf(0x16, 0x0D.toByte(), 0x18, 0xAA.toByte()),// service data for 0x180D
+            byteArrayOf(0x03.toByte(), 0x0D.toByte(), 0x18.toByte()),               // 0x180D
+            byteArrayOf(0x16.toByte(), 0x0D.toByte(), 0x18.toByte(), 0xAA.toByte()),// service data for 0x180D
         )
         val parsed = BleScanner.parseAdStructures(bytes)
         assertEquals(listOf("0000180d-0000-1000-8000-00805f9b34fb"), parsed.serviceUuids)
@@ -45,7 +45,7 @@ class AdStructureParserTest {
 
     @Test
     fun malformedTailIsDropped() {
-        val bytes = byteArrayOf(0x05, 0x09, 'A'.code.toByte(), 'B'.code.toByte()) // truncated
+        val bytes = byteArrayOf(0x05.toByte(), 0x09.toByte(), 'A'.code.toByte(), 'B'.code.toByte()) // truncated
         val parsed = BleScanner.parseAdStructures(bytes)
         assertNull(parsed.name)
     }
