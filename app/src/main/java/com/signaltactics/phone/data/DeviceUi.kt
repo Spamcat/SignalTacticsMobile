@@ -14,6 +14,8 @@ data class DeviceUi(
     val vendor: String? = null,
     /** AD tx power (0x0A) of the latest packet, if present; used for smoothed distance. */
     val txPower: Int? = null,
+    /** Measured 1 m reference RSSI (calibration); takes precedence over txPower/default. */
+    val calibratedRefRssi: Double? = null,
     /** Company id -> uppercase hex payload (id excluded), for detail sheet / `mfg:` search. */
     val manufacturerHex: Map<Int, String> = emptyMap(),
 )

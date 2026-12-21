@@ -100,6 +100,7 @@ class DeviceStore(
             smoothedRssi = smoothed,
             distanceM = calibration[ad.address]?.let { distanceFromRef(smoothed, it) }
                 ?: calcDist(ad.rssi, ad.txPower),
+            calibratedRefRssi = calibration[ad.address],
             lastSeenMs = ad.timestampMs,
             seenCount = (previous?.ui?.seenCount ?: 0) + 1,
             vendor = ctx.vendor,
@@ -133,7 +134,7 @@ class DeviceStore(
         val ui = tracked[address]?.ui ?: return rssi
         tracked[address] = Tracked(
             tracked[address]!!.filter,
-            ui.copy(distanceM = distanceFromRef(rssi, rssi)),
+            ui.copy(distanceM = distanceFromRef(rssi, rssi), calibratedRefRssi = rssi),
         )
         publish()
         return rssi

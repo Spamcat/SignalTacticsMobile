@@ -2,6 +2,7 @@ package com.signaltactics.phone.ui
 
 import com.signaltactics.phone.data.DeviceUi
 import com.signaltactics.phone.decode.calcDist
+import com.signaltactics.phone.decode.distanceFromRef
 
 /**
  * Distance derived from the Kalman-smoothed RSSI (not the last raw
@@ -9,4 +10,6 @@ import com.signaltactics.phone.decode.calcDist
  * has no smoothed RSSI yet.
  */
 fun DeviceUi.smoothedDistanceM(): Double? =
-    smoothedRssi?.let { calcDist(it, txPower) }
+    smoothedRssi?.let { rssi ->
+        calibratedRefRssi?.let { distanceFromRef(rssi, it) } ?: calcDist(rssi, txPower)
+    }
