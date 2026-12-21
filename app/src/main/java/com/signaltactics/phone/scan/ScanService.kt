@@ -97,6 +97,12 @@ class ScanService : Service() {
     private val lastSnapshotMs = ConcurrentHashMap<String, Long>()
     private val snapshotLock = Any()
 
+    @Volatile
+    private var lastAdvertisementMs = 0L
+
+    @Volatile
+    private var lastScanRestartMs = 0L
+
     private var started = false
 
     override fun onCreate() {
@@ -133,21 +139,33 @@ class ScanService : Service() {
             }
         }
 
-        // Periodic sweep: expire / Cast-silence via tick(), then snapshot
-        // any device that is due (covers devices that stop advertising).
+        // Periodic sweep: expire / Cast-silence via tick(), snapshot due
+        // devices, and watchdog the scan session (legacy scan silently
+        // dies after ~5 min on HyperOS, so restart on silence and
+        // periodically regardless).
         scope.launch {
             while (isActive) {
                 delay(SNAPSHOT_INTERVAL_MS)
                 newStore.tick()
                 flushDueSnapshots(newStore, dao)
+                val now = System.currentTimeMillis()
+                val silent = now - lastAdvertisementMs > SILENCE_RESTART_MS
+                val due = now - lastScanRestartMs > PERIODIC_RESTART_MS
+                if (silent || due) {
+                    Log.w(TAG, "Restarting scan session (silent=$silent due=$due)")
+                    scanner?.restart()
+                    lastScanRestartMs = now
+                }
             }
         }
 
         try {
             val newScanner = BleScanner.create(applicationContext)
             scanner = newScanner
+            lastScanRestartMs = System.currentTimeMillis()
             scope.launch {
                 newScanner.advertisements.collect { ad ->
+                    lastAdvertisementMs = ad.timestampMs
                     newStore.onAdvertisement(ad)
                     val ui = newStore.devices.value[ad.address]
                     if (ui != null) trySnapshot(ui, dao)
@@ -250,5 +268,7 @@ class ScanService : Service() {
         const val CHANNEL_ID = "ble_scan"
         const val NOTIFICATION_ID = 1001
         const val SNAPSHOT_INTERVAL_MS = 30_000L
+        const val SILENCE_RESTART_MS = 30_000L
+        const val PERIODIC_RESTART_MS = 120_000L
     }
 }

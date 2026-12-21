@@ -39,17 +39,23 @@ class BleScanner(
     @Volatile
     private var scanning = false
 
-    fun start() {
-        if (scanning) return
-        if (!adapter.isEnabled) error("Bluetooth off")
-        adapter.startLeScan(callback)
-        scanning = true
+    fun start(): Boolean {
+        if (scanning) return true
+        if (!adapter.isEnabled) return false
+        scanning = adapter.startLeScan(callback)
+        return scanning
     }
 
     fun stop() {
         if (!scanning) return
         adapter.stopLeScan(callback)
         scanning = false
+    }
+
+    /** Restart the scan session (legacy scan silently dies after ~5 min on HyperOS). */
+    fun restart() {
+        stop()
+        start()
     }
 
     companion object {
