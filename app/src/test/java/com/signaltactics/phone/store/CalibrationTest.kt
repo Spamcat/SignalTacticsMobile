@@ -23,8 +23,8 @@ class CalibrationTest {
     fun calibratedReferenceDrivesDistance() = runTest {
         val store = DeviceStore(clock = Clock { 1_000L }, calibration = mutableMapOf())
         store.onAdvertisement(ad(-70))
-        // Uncalibrated: default -59 ref gives ~2.8 m.
-        assertEquals(2.8, store.devices.value.getValue("AA:BB:CC:DD:EE:FF").distanceM!!, 0.01)
+        // Uncalibrated: default -59 ref gives 2.75 m at -70 dBm.
+        assertEquals(2.75, store.devices.value.getValue("AA:BB:CC:DD:EE:FF").distanceM!!, 0.01)
         store.calibrate("AA:BB:CC:DD:EE:FF")
         // At the reference RSSI distance is exactly 1.0 m.
         assertEquals(1.0, store.devices.value.getValue("AA:BB:CC:DD:EE:FF").distanceM!!, 0.01)
