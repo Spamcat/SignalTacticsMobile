@@ -1,11 +1,9 @@
 package com.signaltactics.phone.scan
 
 import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
-import android.bluetooth.le.BluetoothLeScanner
-import android.bluetooth.le.ScanCallback
-import android.bluetooth.le.ScanResult
-import android.bluetooth.le.ScanSettings
+import android.bluetooth.le.ScanRecord
 import android.content.Context
 import com.signaltactics.phone.data.Advertisement
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -13,12 +11,18 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 
 /**
- * Wraps [BluetoothLeScanner] and republishes each scan result as an
- * [Advertisement]. Verified on-device only (task 23): Android BLE types
- * are not available to JVM unit tests.
+ * Passive BLE scan via the legacy [BluetoothAdapter.startLeScan] API.
+ *
+ * The modern [android.bluetooth.le.BluetoothLeScanner.startScan] path
+ * delivered zero results on the Xiaomi HyperOS 2 / Android 16 test device
+ * despite an active scan (stack log: "Skipping client: matches=false" for
+ * every advertisement, "Total number of results: 0"), with null and empty
+ * filter lists alike. Legacy scan has no filter-matching layer, so there
+ * is nothing for the vendor stack to drop. [ScanRecord] still carries
+ * manufacturer/service data and txPowerLevel, so decoders are unaffected.
  */
 class BleScanner(
-    private val scanner: BluetoothLeScanner,
+    private val adapter: BluetoothAdapter,
 ) {
     private val _advertisements = MutableSharedFlow<Advertisement>(
         replay = 0,
@@ -28,10 +32,9 @@ class BleScanner(
     /** Every parsed advertisement, in arrival order. */
     val advertisements: SharedFlow<Advertisement> = _advertisements.asSharedFlow()
 
-    private val callback = object : ScanCallback() {
-        override fun onScanResult(callbackType: Int, result: ScanResult) {
-            _advertisements.tryEmit(fromScanResult(result))
-        }
+    private val callback = BluetoothAdapter.LeScanCallback { device, record, rssi ->
+        android.util.Log.d("ST-DEBUG", "onLeScanResult ${device.address} rssi=$rssi")
+        _advertisements.tryEmit(fromLeScan(device, record, rssi))
     }
 
     @Volatile
@@ -39,33 +42,26 @@ class BleScanner(
 
     fun start() {
         if (scanning) return
-        val settings = ScanSettings.Builder()
-            .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
-            .setMatchMode(ScanSettings.MATCH_MODE_AGGRESSIVE)
-            .setCallbackType(ScanSettings.CALLBACK_TYPE_ALL_MATCHES)
-            .build()
-        scanner.startScan(null, settings, callback)
+        if (!adapter.isEnabled) error("Bluetooth off")
+        adapter.startLeScan(callback)
+        android.util.Log.d("ST-DEBUG", "startLeScan called")
         scanning = true
     }
 
     fun stop() {
         if (!scanning) return
-        scanner.stopScan(callback)
+        adapter.stopLeScan(callback)
         scanning = false
     }
 
     companion object {
         fun create(context: Context): BleScanner {
             val manager = context.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager
-            val adapter: BluetoothAdapter = manager.adapter
-            val scanner = adapter.getBluetoothLeScanner()
-                ?: error("BluetoothLeScanner unavailable (Bluetooth off or unsupported)")
-            return BleScanner(scanner)
+            return BleScanner(manager.adapter)
         }
 
-        /** Parse one [ScanResult]; a null [ScanResult.scanRecord] yields an empty payload. */
-        fun fromScanResult(result: ScanResult): Advertisement {
-            val record = result.scanRecord
+        /** Parse one legacy scan result; a null [ScanRecord] yields an empty payload. */
+        fun fromLeScan(device: BluetoothDevice, record: ScanRecord?, rssi: Int): Advertisement {
             val manufacturerData: Map<Int, ByteArray> = record?.manufacturerSpecificData?.let { sparse ->
                 (0 until sparse.size()).associate { i ->
                     sparse.keyAt(i) to sparse.valueAt(i).copyOf()
@@ -77,9 +73,9 @@ class BleScanner(
                 ?.associate { (uuid, data) -> uuid.uuid.toString() to data.copyOf() }
                 ?: emptyMap()
             return Advertisement(
-                address = result.device.address,
-                name = record?.deviceName ?: result.device.name,
-                rssi = result.rssi,
+                address = device.address,
+                name = record?.deviceName ?: device.name,
+                rssi = rssi,
                 txPower = record?.txPowerLevel?.takeIf { it != Integer.MIN_VALUE },
                 manufacturerData = manufacturerData,
                 serviceUuids = serviceUuids,
