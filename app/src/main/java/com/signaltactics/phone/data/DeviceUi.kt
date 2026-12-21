@@ -12,4 +12,8 @@ data class DeviceUi(
     val lastSeenMs: Long = 0L,
     val seenCount: Int = 0,
     val vendor: String? = null,
+    /** AD tx power (0x0A) of the latest packet, if present; used for smoothed distance. */
+    val txPower: Int? = null,
+    /** Company id -> uppercase hex payload (id excluded), for detail sheet / `mfg:` search. */
+    val manufacturerHex: Map<Int, String> = emptyMap(),
 )

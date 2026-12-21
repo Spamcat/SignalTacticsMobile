@@ -10,7 +10,10 @@ import kotlin.math.round
 const val TX_POWER_1M: Double = -59.0
 const val PATH_LOSS_EXP: Double = 2.5
 
-fun calcDist(rssi: Int, txPower: Int?): Double {
+fun calcDist(rssi: Int, txPower: Int?): Double = calcDist(rssi.toDouble(), txPower)
+
+/** Double-RSSI overload, for smoothed (Kalman-filtered) RSSI in the UI. */
+fun calcDist(rssi: Double, txPower: Int?): Double {
     var ref = TX_POWER_1M
     if (txPower != null && txPower in -100..20) {
         ref = (txPower - 41).toDouble()

@@ -99,6 +99,10 @@ class DeviceStore(
             lastSeenMs = ad.timestampMs,
             seenCount = (previous?.ui?.seenCount ?: 0) + 1,
             vendor = ctx.vendor,
+            txPower = ad.txPower,
+            manufacturerHex = ad.manufacturerData.entries.associate { (id, bytes) ->
+                id to bytes.joinToString("") { "%02X".format(it.toInt() and 0xFF) }
+            },
         )
         tracked[ad.address] = Tracked(filter, ui)
 
