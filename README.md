@@ -4,9 +4,9 @@ An Android app that listens passively to Bluetooth Low Energy (BLE) signals
 around you and shows what nearby devices are *doing* — not just that they
 exist.
 
-![Device list](docs/screenshots/device-list.png)
+<img src="docs/screenshots/device-list.png" width="360" alt="Device list">
 
-![Device detail](docs/screenshots/device-detail.png)
+<img src="docs/screenshots/device-detail.png" width="360" alt="Device detail">
 
 ## What it does
 
