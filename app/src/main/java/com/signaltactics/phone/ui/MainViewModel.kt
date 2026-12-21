@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.signaltactics.phone.data.DeviceUi
 import com.signaltactics.phone.data.Event
+import com.signaltactics.phone.scan.ScanHolder
 import com.signaltactics.phone.store.DeviceStore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -19,7 +20,6 @@ import kotlinx.coroutines.launch
  * filtered, sorted by smoothed distance) and the event history.
  */
 class MainViewModel(
-    private val store: DeviceStore,
     private val vendorResolver: (String) -> String? = { null },
 ) : ViewModel() {
 
@@ -31,7 +31,7 @@ class MainViewModel(
     }
 
     val devices: StateFlow<List<DeviceUi>> = combine(
-        store.devices,
+        ScanHolder.devices,
         _searchQuery,
     ) { byAddress, query ->
         byAddress.values
@@ -56,7 +56,7 @@ class MainViewModel(
 
     init {
         viewModelScope.launch {
-            store.events.collect { event ->
+            ScanHolder.events.collect { event ->
                 _events.value = (_events.value + event).takeLast(MAX_EVENTS).reversed()
             }
         }
@@ -66,12 +66,11 @@ class MainViewModel(
         const val MAX_EVENTS = 200
 
         fun factory(
-            store: DeviceStore,
             vendorResolver: (String) -> String? = { null },
         ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T =
-                MainViewModel(store, vendorResolver) as T
+                MainViewModel(vendorResolver) as T
         }
     }
 }

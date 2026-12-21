@@ -41,16 +41,15 @@ object ScanHolder {
     @Volatile
     var store: DeviceStore? = null
 
-    private val _emptyDevices = MutableStateFlow<Map<String, DeviceUi>>(emptyMap())
-    private val _emptyEvents = MutableSharedFlow<Event>(replay = 0, extraBufferCapacity = 64)
+    private val _devices = MutableStateFlow<Map<String, DeviceUi>>(emptyMap())
 
-    /** Devices keyed by address; empty when no scan is running. */
-    val devices: StateFlow<Map<String, DeviceUi>>
-        get() = store?.devices ?: _emptyDevices
+    /** Devices keyed by address; stable flow, forwarded from the running store. */
+    val devices: StateFlow<Map<String, DeviceUi>> = _devices.asStateFlow()
 
-    /** State-transition events; empty when no scan is running. */
-    val events: SharedFlow<Event>
-        get() = store?.events ?: _emptyEvents
+    private val _events = MutableSharedFlow<Event>(replay = 0, extraBufferCapacity = 64)
+
+    /** State-transition events; stable flow, forwarded from the running store. */
+    val events: SharedFlow<Event> = _events.asSharedFlow()
 
     /** True while a [ScanService] has published its store. */
     val isRunning: Boolean
@@ -61,7 +60,18 @@ object ScanHolder {
     }
 
     fun detach(store: DeviceStore) {
-        if (this.store === store) this.store = null
+        if (this.store === store) {
+            this.store = null
+            _devices.value = emptyMap()
+        }
+    }
+
+    fun publish(devices: Map<String, DeviceUi>) {
+        _devices.value = devices
+    }
+
+    fun publish(event: Event) {
+        _events.tryEmit(event)
     }
 }
 
@@ -103,9 +113,13 @@ class ScanService : Service() {
         store = newStore
         ScanHolder.attach(newStore)
 
-        // Events: persist immediately.
+        // Forward the store's device map to the UI (stable ScanHolder flow).
+        scope.launch { newStore.devices.collect { ScanHolder.publish(it) } }
+
+        // Events: persist immediately and forward to the UI.
         scope.launch {
             newStore.events.collect { event ->
+                ScanHolder.publish(event)
                 dao.insertEvent(
                     HistoryEvent(
                         ts = event.timestampMs,

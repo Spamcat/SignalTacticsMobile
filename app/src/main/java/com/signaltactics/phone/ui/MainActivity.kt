@@ -27,7 +27,6 @@ enum class BottomTab(val label: String) {
 }
 
 class MainActivity : ComponentActivity() {
-    private val store = DeviceStore()
     private val vendorLookup by lazy { VendorLookup.fromAssets(this) }
 
     private val prefs by lazy { getSharedPreferences(PREFS, MODE_PRIVATE) }
@@ -61,7 +60,7 @@ class MainActivity : ComponentActivity() {
                     return@MaterialTheme
                 }
                 val viewModel: MainViewModel = viewModel(
-                    factory = MainViewModel.factory(store) { vendorLookup.lookup(it) },
+                    factory = MainViewModel.factory { vendorLookup.lookup(it) },
                 )
                 val devices by viewModel.devices.collectAsState()
                 val events by viewModel.events.collectAsState()
