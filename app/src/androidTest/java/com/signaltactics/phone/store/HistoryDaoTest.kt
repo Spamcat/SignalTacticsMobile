@@ -27,7 +27,7 @@ class HistoryDaoTest {
 
     @After
     fun tearDown() {
-        database.close()
+        if (::database.isInitialized) database.close()
     }
 
     @Test
