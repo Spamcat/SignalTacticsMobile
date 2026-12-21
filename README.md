@@ -27,8 +27,7 @@ exist.
 
 ## Made with AI
 
-This app was built with AI assistance (planning, code, and testing) by a
-human, using the desktop SignalTactics project as the reference.
+This app is pure unfiltered AI slop. But it works. Mostly.
 
 ## Credit
 
