@@ -17,7 +17,6 @@ import kotlinx.coroutines.launch
 /**
  * Binds [DeviceStore] flows to the UI: devices (vendor-enriched, search-
  * filtered, sorted by smoothed distance) and the event history.
- * Task 20 wires [SearchFilter] into the device flow.
  */
 class MainViewModel(
     private val store: DeviceStore,
@@ -40,7 +39,7 @@ class MainViewModel(
                 if (device.vendor != null) device
                 else device.copy(vendor = vendorResolver(device.address))
             }
-            // Task 20 wires SearchFilter.matches here; until then, show all.
+            .filter { SearchFilter.matches(it, query) }
             .sortedWith(
                 compareBy<DeviceUi, Double?>(
                     nullsLast(),
