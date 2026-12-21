@@ -139,17 +139,23 @@ class ScanService : Service() {
             }
         }
 
-        // Periodic sweep: expire / Cast-silence via tick(), snapshot due
-        // devices, and watchdog the scan session (legacy scan silently
-        // dies after ~5 min on HyperOS, so restart on silence and
-        // periodically regardless).
+        // Periodic sweep: expire / Cast-silence via tick(), then snapshot
+        // any device that is due (covers devices that stop advertising).
         scope.launch {
             while (isActive) {
                 delay(SNAPSHOT_INTERVAL_MS)
                 newStore.tick()
                 flushDueSnapshots(newStore, dao)
+            }
+        }
+
+        // Watchdog: legacy scan silently dies after ~5 min on HyperOS,
+        // so restart the session on silence and periodically regardless.
+        scope.launch {
+            while (isActive) {
+                delay(WATCHDOG_INTERVAL_MS)
                 val now = System.currentTimeMillis()
-                val silent = now - lastAdvertisementMs > SILENCE_RESTART_MS
+                val silent = lastAdvertisementMs > 0 && now - lastAdvertisementMs > SILENCE_RESTART_MS
                 val due = now - lastScanRestartMs > PERIODIC_RESTART_MS
                 if (silent || due) {
                     Log.w(TAG, "Restarting scan session (silent=$silent due=$due)")
@@ -268,7 +274,8 @@ class ScanService : Service() {
         const val CHANNEL_ID = "ble_scan"
         const val NOTIFICATION_ID = 1001
         const val SNAPSHOT_INTERVAL_MS = 30_000L
-        const val SILENCE_RESTART_MS = 30_000L
+        const val WATCHDOG_INTERVAL_MS = 10_000L
+        const val SILENCE_RESTART_MS = 20_000L
         const val PERIODIC_RESTART_MS = 120_000L
     }
 }
