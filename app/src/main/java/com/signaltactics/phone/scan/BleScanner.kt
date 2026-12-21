@@ -78,7 +78,7 @@ class BleScanner(
             )
         }
 
-        private data class Parsed(
+        internal data class Parsed(
             val name: String?,
             val txPower: Int?,
             val manufacturerData: Map<Int, ByteArray>,
