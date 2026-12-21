@@ -1,0 +1,208 @@
+package com.signaltactics.mobile.store
+
+import com.signaltactics.mobile.data.Advertisement
+import com.signaltactics.mobile.data.DecodeContext
+import com.signaltactics.mobile.data.DeviceUi
+import com.signaltactics.mobile.data.Event
+import com.signaltactics.mobile.decode.AppleContinuityDecoder
+import com.signaltactics.mobile.decode.CastDecoder
+import com.signaltactics.mobile.decode.Clock
+import com.signaltactics.mobile.decode.DecoderRegistry
+import com.signaltactics.mobile.decode.FallbackDecoder
+import com.signaltactics.mobile.decode.KalmanFilter
+import com.signaltactics.mobile.decode.LgTvDecoder
+import com.signaltactics.mobile.decode.PhoneState
+import com.signaltactics.mobile.decode.QuestDecoder
+import com.signaltactics.mobile.decode.SamsungTvDecoder
+import com.signaltactics.mobile.decode.calcDist
+import com.signaltactics.mobile.decode.distanceFromRef
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+/**
+ * Per-address decoded-device store: one [KalmanFilter] per address, sticky
+ * decoded state (a packet without state bytes keeps the last state),
+ * smoothed RSSI / distance, and state-transition events only.
+ *
+ * Cast devices that go silent for over [CAST_SILENCE_MS] fall back to
+ * `UNKNOWN`; devices unseen for over [EXPIRY_MS] are dropped (a reappearing
+ * device starts fresh, with no stale sticky state).
+ *
+ * Each packet is decoded through [DecoderRegistry] (Samsung, LG, Apple
+ * Continuity, Quest, Cast, Fallback — in that order) followed by
+ * [PhoneState] post-processing. The shared [PhoneState] instance is also
+ * injected into the Apple decoder; its second application here is
+ * idempotent for state, and [DeviceUi.tags] are de-duplicated.
+ *
+ * `lastSeenMs` is the packet's [Advertisement.timestampMs]; [tick] (driven
+ * by [clock]) applies silence/expiry, and every packet also sweeps the
+ * other tracked devices at its own timestamp.
+ */
+class DeviceStore(
+    private val clock: Clock = Clock { System.currentTimeMillis() },
+    registry: DecoderRegistry? = null,
+    private val phoneState: PhoneState = PhoneState(),
+    /** Measured 1 m reference RSSI per address (calibration). */
+    val calibration: MutableMap<String, Double> = mutableMapOf(),
+) {
+    private val registry: DecoderRegistry = registry ?: DecoderRegistry(
+        listOf(
+            SamsungTvDecoder(clock),
+            LgTvDecoder(),
+            AppleContinuityDecoder(phoneState),
+            QuestDecoder(),
+            CastDecoder(),
+            FallbackDecoder(),
+        ),
+    )
+
+    private val tracked = LinkedHashMap<String, Tracked>()
+
+    private val _devices = MutableStateFlow<Map<String, DeviceUi>>(emptyMap())
+    /** Current snapshot, keyed by address. */
+    val devices: StateFlow<Map<String, DeviceUi>> = _devices.asStateFlow()
+
+    private val _events = MutableSharedFlow<Event>(replay = 0, extraBufferCapacity = 64)
+    /** Emitted only when a device's state actually changes. */
+    val events: SharedFlow<Event> = _events.asSharedFlow()
+
+    fun onAdvertisement(ad: Advertisement) {
+        val ctx = DecodeContext.from(ad)
+        registry.runAll(ctx)
+        phoneState.applyTo(ctx)
+
+        val previous = tracked[ad.address]
+        val state = ctx.state ?: previous?.ui?.state
+        // A state-less packet runs only Fallback, whose generic types
+        // (e.g. "Smart TV / STB") must not downgrade a specific type
+        // already decoded; a specific new type still upgrades a generic.
+        val type = when {
+            ctx.detectedType == null -> previous?.ui?.type
+            previous != null && ctx.detectedType in GENERIC_TYPES &&
+                previous.ui.type !in GENERIC_TYPES -> previous.ui.type
+            else -> ctx.detectedType
+        }
+        val name = ad.name ?: previous?.ui?.name
+        val filter = previous?.filter ?: KalmanFilter()
+        val smoothed = filter.update(ad.rssi.toDouble())
+
+        val ui = DeviceUi(
+            address = ad.address,
+            name = name,
+            type = type,
+            state = state,
+            stateKind = stateKind(state),
+            tags = ctx.intel.distinct(),
+            smoothedRssi = smoothed,
+            distanceM = calibration[ad.address]?.let { distanceFromRef(smoothed, it) }
+                ?: calcDist(ad.rssi, ad.txPower),
+            calibratedRefRssi = calibration[ad.address],
+            lastSeenMs = ad.timestampMs,
+            seenCount = (previous?.ui?.seenCount ?: 0) + 1,
+            vendor = ctx.vendor,
+            txPower = ad.txPower,
+            manufacturerHex = ad.manufacturerData.entries.associate { (id, bytes) ->
+                id to bytes.joinToString("") { "%02X".format(it.toInt() and 0xFF) }
+            },
+        )
+        tracked[ad.address] = Tracked(filter, ui)
+
+        if (state != null && state != previous?.ui?.state) {
+            _events.tryEmit(
+                Event(
+                    timestampMs = ad.timestampMs,
+                    address = ad.address,
+                    deviceName = name,
+                    oldState = previous?.ui?.state,
+                    newState = state,
+                ),
+            )
+        }
+
+        sweep(ad.timestampMs)
+        publish()
+    }
+
+    /** Record the device's current smoothed RSSI as its 1 m reference. */
+    fun calibrate(address: String): Double? {
+        val rssi = tracked[address]?.ui?.smoothedRssi ?: return null
+        calibration[address] = rssi
+        val ui = tracked[address]?.ui ?: return rssi
+        tracked[address] = Tracked(
+            tracked[address]!!.filter,
+            ui.copy(distanceM = distanceFromRef(rssi, rssi), calibratedRefRssi = rssi),
+        )
+        publish()
+        return rssi
+    }
+
+    /** Apply Cast-silence and expiry at [Clock.nowMs] (e.g. from a timer / UI loop). */
+    fun tick() {
+        sweep(clock.nowMs())
+        publish()
+    }
+
+    private fun sweep(nowMs: Long) {
+        val iterator = tracked.entries.iterator()
+        while (iterator.hasNext()) {
+            val entry = iterator.next()
+            val ui = entry.value.ui
+            val ageMs = nowMs - ui.lastSeenMs
+            when {
+                ageMs > EXPIRY_MS -> iterator.remove()
+                ui.state == CAST_AWAKE_STATE && ageMs > CAST_SILENCE_MS -> {
+                    tracked[entry.key] = Tracked(
+                        entry.value.filter,
+                        ui.copy(state = CAST_SILENT_STATE, stateKind = stateKind(CAST_SILENT_STATE)),
+                    )
+                    _events.tryEmit(
+                        Event(
+                            timestampMs = nowMs,
+                            address = entry.key,
+                            deviceName = ui.name,
+                            oldState = ui.state,
+                            newState = CAST_SILENT_STATE,
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    private fun publish() {
+        _devices.value = tracked.values.map { it.ui }.associateBy { it.address }
+    }
+
+    private data class Tracked(val filter: KalmanFilter, val ui: DeviceUi)
+
+    companion object {
+        const val CAST_SILENCE_MS = 60_000L
+        const val EXPIRY_MS = 120_000L
+        const val CAST_AWAKE_STATE = "STATUS: AWAKE / CAST READY"
+        const val CAST_SILENT_STATE = "UNKNOWN"
+
+        /** FallbackDecoder outputs that carry no family-specific signal. */
+        private val GENERIC_TYPES = setOf(
+            "Smart TV / STB", "Unknown BLE Device", "Generic BLE Device",
+            "Google Nest / Chromecast", "Google Beacon", "Google Fast Pair Device",
+            "Meta Quest / Meta Device", "Quick Share Device (Android / Nearby)",
+        )
+
+        /** Coarse UI colour bucket for a decoded state, or null if unrecognised. */
+        fun stateKind(state: String?): String? = when {
+            state == null -> null
+            "UNKNOWN" in state -> "UNKNOWN"
+            "OFFLINE BEACON" in state -> "FINDMY"
+            "STANDBY" in state || "ART MODE" in state -> "STANDBY"
+            "OFF WRIST" in state || "SCREEN OFF" in state || "DEEP SLEEP" in state -> "OFF"
+            "IDLE" in state -> "IDLE"
+            "ON" in state || "ACTIVE" in state || "AWAKE" in state || "UNLOCKED" in state -> "ON"
+            "LOCKED" in state -> "OFF"
+            else -> null
+        }
+    }
+}

@@ -14,11 +14,11 @@ if (keystorePropertiesFile.exists()) {
 }
 
 android {
-    namespace = "com.signaltactics.phone"
+    namespace = "com.signaltactics.mobile"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.signaltactics.phone"
+        applicationId = "com.signaltactics.mobile"
         minSdk = 26
         targetSdk = 36
         versionCode = 1
