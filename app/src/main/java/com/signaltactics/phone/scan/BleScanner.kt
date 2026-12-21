@@ -33,9 +33,8 @@ class BleScanner(
     val advertisements: SharedFlow<Advertisement> = _advertisements.asSharedFlow()
 
     private val callback = BluetoothAdapter.LeScanCallback { device, rssi, recordBytes ->
-        val record = ScanRecord.parseFromBytes(recordBytes)
         android.util.Log.d("ST-DEBUG", "onLeScanResult ${device.address} rssi=$rssi")
-        _advertisements.tryEmit(fromLeScan(device, record, rssi))
+        _advertisements.tryEmit(fromLeScan(device, recordBytes, rssi))
     }
 
     @Volatile
@@ -61,28 +60,80 @@ class BleScanner(
             return BleScanner(manager.adapter)
         }
 
-        /** Parse one legacy scan result; a null [ScanRecord] yields an empty payload. */
-        fun fromLeScan(device: BluetoothDevice, record: ScanRecord?, rssi: Int): Advertisement {
-            val manufacturerData: Map<Int, ByteArray> = record?.manufacturerSpecificData?.let { sparse ->
-                (0 until sparse.size()).associate { i ->
-                    sparse.keyAt(i) to sparse.valueAt(i).copyOf()
-                }
-            } ?: emptyMap()
-            val serviceUuids: List<String> =
-                record?.serviceUuids?.map { it.uuid.toString() } ?: emptyList()
-            val serviceData: Map<String, ByteArray> = record?.serviceData?.entries
-                ?.associate { (uuid, data) -> uuid.uuid.toString() to data.copyOf() }
-                ?: emptyMap()
+        /** Parse one legacy scan result's raw AD bytes. */
+        fun fromLeScan(device: BluetoothDevice, recordBytes: ByteArray, rssi: Int): Advertisement {
+            val parsed = parseAdStructures(recordBytes)
+            val manufacturerData: Map<Int, ByteArray> = parsed.manufacturerData
+            val serviceUuids: List<String> = parsed.serviceUuids
+            val serviceData: Map<String, ByteArray> = parsed.serviceData
             return Advertisement(
                 address = device.address,
-                name = record?.deviceName ?: device.name,
+                name = parsed.name ?: device.name,
                 rssi = rssi,
-                txPower = record?.txPowerLevel?.takeIf { it != Integer.MIN_VALUE },
+                txPower = parsed.txPower,
                 manufacturerData = manufacturerData,
                 serviceUuids = serviceUuids,
                 serviceData = serviceData,
                 timestampMs = System.currentTimeMillis(),
             )
         }
+
+        private data class Parsed(
+            val name: String?,
+            val txPower: Int?,
+            val manufacturerData: Map<Int, ByteArray>,
+            val serviceUuids: List<String>,
+            val serviceData: Map<String, ByteArray>,
+        )
+
+        /** Walk length-prefixed AD structures; malformed tails are dropped. */
+        fun parseAdStructures(bytes: ByteArray): Parsed {
+            var name: String? = null
+            var txPower: Int? = null
+            val manufacturer = linkedMapOf<Int, ByteArray>()
+            val uuids = mutableListOf<String>()
+            val serviceData = linkedMapOf<String, ByteArray>()
+            var i = 0
+            while (i + 1 < bytes.size) {
+                val len = bytes[i].toInt() and 0xFF
+                if (len == 0 || i + 1 + len > bytes.size) break
+                val type = bytes[i + 1].toInt() and 0xFF
+                val payload = bytes.copyOfRange(i + 2, i + 1 + len)
+                when (type) {
+                    0x08, 0x09 -> name = String(payload, Charsets.UTF_8)
+                    0x0A -> if (payload.isNotEmpty()) txPower = payload[0].toInt()
+                    0xFF -> if (payload.size >= 2) {
+                        manufacturer[payload[1].toInt() and 0xFF shl 8 or (payload[0].toInt() and 0xFF)] =
+                            payload.copyOfRange(2, payload.size)
+                    }
+                    0x02, 0x03 -> uuids += parseUuids(payload, 2)
+                    0x06, 0x07 -> uuids += parseUuids(payload, 4)
+                    0x16, 0x20 -> if (payload.size >= 2) {
+                        serviceData[formatUuid(payload[0].toInt() and 0xFF, payload[1].toInt() and 0xFF)] =
+                            payload.copyOfRange(2, payload.size)
+                    }
+                }
+                i += 1 + len
+            }
+            return Parsed(name, txPower, manufacturer, uuids, serviceData)
+        }
+
+        private fun parseUuids(payload: ByteArray, unitBytes: Int): List<String> =
+            (0 until payload.size / unitBytes).map { idx ->
+                val unit = payload.copyOfRange(idx * unitBytes, (idx + 1) * unitBytes)
+                if (unitBytes == 2) {
+                    formatUuid(unit[0].toInt() and 0xFF, unit[1].toInt() and 0xFF)
+                } else {
+                    val hex = unit.joinToString("") { "%02x".format(it.toInt() and 0xFF) }
+                    // 128-bit UUIDs arrive little-endian; reverse for display.
+                    val reversed = hex.reversed().chunked(2).reversed().joinToString("")
+                    "${reversed.substring(0, 8)}-${reversed.substring(8, 12)}-" +
+                        "${reversed.substring(12, 16)}-${reversed.substring(16, 20)}-" +
+                        reversed.substring(20)
+                }
+            }
+
+        private fun formatUuid(lo: Int, hi: Int): String =
+            String.format("0000%04x-0000-1000-8000-00805f9b34fb", lo or (hi shl 8))
     }
 }
