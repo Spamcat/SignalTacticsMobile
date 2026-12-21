@@ -4,10 +4,6 @@ An Android app that listens passively to Bluetooth Low Energy (BLE) signals
 around you and shows what nearby devices are *doing* — not just that they
 exist.
 
-<img src="docs/screenshots/device-list.png" width="360" alt="Device list">
-
-<img src="docs/screenshots/device-detail.png" width="360" alt="Device detail">
-
 ## What it does
 
 - **Sees nearby Bluetooth devices** without connecting to any of them.
@@ -81,3 +77,9 @@ foreground service keeps scanning while the app is in the background.
 ## Version
 
 Initial public version: **0.1.0** (December 2026).
+
+## Screenshots
+
+<img src="docs/screenshots/device-list.png" width="300" alt="Device list">
+
+<img src="docs/screenshots/device-detail.png" width="300" alt="Device detail">
