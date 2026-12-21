@@ -14,6 +14,11 @@
         android:label="SignalTacticsMobile"
         android:theme="@style/Theme.SignalTacticsMobile"
         android:exported="true">
+        <service
+            android:name=".scan.ScanService"
+            android:foregroundServiceType="connectedDevice"
+            android:exported="false" />
+
         <activity
             android:name=".ui.MainActivity"
             android:exported="true"

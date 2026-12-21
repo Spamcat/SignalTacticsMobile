@@ -1,0 +1,238 @@
+package com.signaltactics.phone.scan
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.Service
+import android.content.pm.ServiceInfo
+import android.content.Intent
+import android.os.Build
+import android.os.IBinder
+import android.util.Log
+import com.signaltactics.phone.data.DeviceUi
+import com.signaltactics.phone.data.Event
+import com.signaltactics.phone.store.AppDatabase
+import com.signaltactics.phone.store.DeviceSnapshot
+import com.signaltactics.phone.store.DeviceStore
+import com.signaltactics.phone.store.HistoryDao
+import com.signaltactics.phone.store.HistoryEvent
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import java.time.Instant
+import java.time.ZoneId
+import java.util.concurrent.ConcurrentHashMap
+
+/**
+ * Process-wide handle to the running scan, so `MainActivity` (and later
+ * `MainViewModel`) can read the [DeviceStore] flows without holding a
+ * service reference. The service sets [store] on start and clears it on
+ * destroy; before/after a run the flow accessors return empty flows.
+ */
+object ScanHolder {
+    @Volatile
+    var store: DeviceStore? = null
+
+    private val _emptyDevices = MutableStateFlow<Map<String, DeviceUi>>(emptyMap())
+    private val _emptyEvents = MutableSharedFlow<Event>(replay = 0, extraBufferCapacity = 64)
+
+    /** Devices keyed by address; empty when no scan is running. */
+    val devices: StateFlow<Map<String, DeviceUi>>
+        get() = store?.devices ?: _emptyDevices
+
+    /** State-transition events; empty when no scan is running. */
+    val events: SharedFlow<Event>
+        get() = store?.events ?: _emptyEvents
+
+    /** True while a [ScanService] has published its store. */
+    val isRunning: Boolean
+        get() = store != null
+
+    fun attach(store: DeviceStore) {
+        this.store = store
+    }
+
+    fun detach(store: DeviceStore) {
+        if (this.store === store) this.store = null
+    }
+}
+
+/**
+ * Foreground BLE scan: owns a [BleScanner] and a [DeviceStore], feeds every
+ * advertisement into the store, and persists history through [HistoryDao] —
+ * events immediately, one snapshot per device every [SNAPSHOT_INTERVAL_MS].
+ *
+ * The notification channel and the 3-arg `startForeground` with
+ * [ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE] are required on
+ * SDK 34+; Bluetooth scanning without the type is killed in the background.
+ */
+class ScanService : Service() {
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    private var scanner: BleScanner? = null
+    private var store: DeviceStore? = null
+
+    /** Last wall-clock time a snapshot was written for each address. */
+    private val lastSnapshotMs = ConcurrentHashMap<String, Long>()
+    private val snapshotLock = Any()
+
+    private var started = false
+
+    override fun onCreate() {
+        super.onCreate()
+        createNotificationChannel()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        startForegroundService()
+        if (started) return START_STICKY
+        started = true
+
+        val db = AppDatabase.getInstance(applicationContext)
+        val dao: HistoryDao = db.historyDao()
+        val newStore = DeviceStore()
+        store = newStore
+        ScanHolder.attach(newStore)
+
+        // Events: persist immediately.
+        scope.launch {
+            newStore.events.collect { event ->
+                dao.insertEvent(
+                    HistoryEvent(
+                        ts = event.timestampMs,
+                        address = event.address,
+                        oldState = event.oldState,
+                        newState = event.newState,
+                    ),
+                )
+            }
+        }
+
+        // Periodic sweep: expire / Cast-silence via tick(), then snapshot
+        // any device that is due (covers devices that stop advertising).
+        scope.launch {
+            while (isActive) {
+                delay(SNAPSHOT_INTERVAL_MS)
+                newStore.tick()
+                flushDueSnapshots(newStore, dao)
+            }
+        }
+
+        try {
+            val newScanner = BleScanner.create(applicationContext)
+            scanner = newScanner
+            scope.launch {
+                newScanner.advertisements.collect { ad ->
+                    newStore.onAdvertisement(ad)
+                    val ui = newStore.devices.value[ad.address]
+                    if (ui != null) trySnapshot(ui, dao)
+                }
+            }
+            newScanner.start()
+        } catch (e: Exception) {
+            // Bluetooth off / unsupported: stay foreground (so a later
+            // onStartCommand can retry) rather than crashing the service.
+            Log.w(TAG, "BleScanner unavailable", e)
+        }
+        return START_STICKY
+    }
+
+    override fun onDestroy() {
+        scanner?.stop()
+        scanner = null
+        val current = store
+        store = null
+        if (current != null) ScanHolder.detach(current)
+        lastSnapshotMs.clear()
+        started = false
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        scope.cancel()
+        super.onDestroy()
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    private fun createNotificationChannel() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val manager = getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(
+            NotificationChannel(
+                CHANNEL_ID,
+                "BLE scan",
+                NotificationManager.IMPORTANCE_LOW,
+            ),
+        )
+    }
+
+    private fun startForegroundService() {
+        createNotificationChannel()
+        val notification = Notification.Builder(this, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
+            .setContentTitle("SignalTactics scanning")
+            .setContentText("Scanning for BLE advertisements")
+            .setOngoing(true)
+            .build()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(
+                NOTIFICATION_ID,
+                notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE,
+            )
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
+        }
+    }
+
+    /** Write [ui] as a snapshot if none was written for its address in the last interval. */
+    private suspend fun trySnapshot(ui: DeviceUi, dao: HistoryDao): Boolean {
+        val snapshot = ui.toSnapshot() ?: return false
+        val now = System.currentTimeMillis()
+        synchronized(snapshotLock) {
+            val last = lastSnapshotMs[ui.address]
+            if (last != null && now - last < SNAPSHOT_INTERVAL_MS) return false
+            lastSnapshotMs[ui.address] = now
+        }
+        dao.insertSnapshot(snapshot)
+        return true
+    }
+
+    private suspend fun flushDueSnapshots(store: DeviceStore, dao: HistoryDao) {
+        val current = store.devices.value
+        lastSnapshotMs.keys.retainAll(current.keys)
+        for (ui in current.values) {
+            trySnapshot(ui, dao)
+        }
+    }
+
+    private fun DeviceUi.toSnapshot(): DeviceSnapshot? {
+        val rssi = smoothedRssi?.toInt() ?: return null
+        return DeviceSnapshot(
+            day = dayFor(lastSeenMs),
+            address = address,
+            name = name,
+            type = type,
+            state = state,
+            rssi = rssi,
+            ts = lastSeenMs,
+        )
+    }
+
+    private fun dayFor(ts: Long): String =
+        Instant.ofEpochMilli(ts).atZone(ZoneId.systemDefault()).toLocalDate().toString()
+
+    companion object {
+        const val TAG = "ScanService"
+        const val CHANNEL_ID = "ble_scan"
+        const val NOTIFICATION_ID = 1001
+        const val SNAPSHOT_INTERVAL_MS = 30_000L
+    }
+}
