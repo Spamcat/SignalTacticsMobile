@@ -32,7 +32,8 @@ class BleScanner(
     /** Every parsed advertisement, in arrival order. */
     val advertisements: SharedFlow<Advertisement> = _advertisements.asSharedFlow()
 
-    private val callback = BluetoothAdapter.LeScanCallback { device, rssi, record ->
+    private val callback = BluetoothAdapter.LeScanCallback { device, rssi, recordBytes ->
+        val record = ScanRecord.parseFromBytes(recordBytes)
         android.util.Log.d("ST-DEBUG", "onLeScanResult ${device.address} rssi=$rssi")
         _advertisements.tryEmit(fromLeScan(device, record, rssi))
     }
