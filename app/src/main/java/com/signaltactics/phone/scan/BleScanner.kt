@@ -33,7 +33,6 @@ class BleScanner(
     val advertisements: SharedFlow<Advertisement> = _advertisements.asSharedFlow()
 
     private val callback = BluetoothAdapter.LeScanCallback { device, rssi, recordBytes ->
-        android.util.Log.d("ST-DEBUG", "onLeScanResult ${device.address} rssi=$rssi")
         _advertisements.tryEmit(fromLeScan(device, recordBytes, rssi))
     }
 
@@ -44,7 +43,6 @@ class BleScanner(
         if (scanning) return
         if (!adapter.isEnabled) error("Bluetooth off")
         adapter.startLeScan(callback)
-        android.util.Log.d("ST-DEBUG", "startLeScan called")
         scanning = true
     }
 
