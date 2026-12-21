@@ -17,6 +17,8 @@ class DecodeContext(
     var serviceUuids: List<String> = emptyList(),
     var serviceData: Map<String, ByteArray> = emptyMap(),
     var bleClass: String? = null,
+    /** Packet time in ms (epoch), used by stateful decoders such as PhoneState. */
+    var timestampMs: Long = 0L,
     // Decoded state (e.g. "STATUS: SCREEN ON / ACTIVE"); decoders set this
     // and also surface it via [intel], as upstream does.
     var state: String? = null,
@@ -33,6 +35,7 @@ class DecodeContext(
             manufacturerData = ad.manufacturerData,
             serviceUuids = ad.serviceUuids,
             serviceData = ad.serviceData,
+            timestampMs = ad.timestampMs,
         )
     }
 }
