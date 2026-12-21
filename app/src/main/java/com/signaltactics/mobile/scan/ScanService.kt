@@ -120,11 +120,7 @@ class ScanService : Service() {
 
         val db = AppDatabase.getInstance(applicationContext)
         val dao: HistoryDao = db.historyDao()
-        val calibration = mutableMapOf<String, Double>().apply {
-            // AccuTag (AA:BB:CC:DD:EE:FF) measured at exactly 1 m on the couch.
-            put("AA:BB:CC:DD:EE:FF", -70.3)
-        }
-        val newStore = DeviceStore(calibration = calibration)
+        val newStore = DeviceStore()
         store = newStore
         ScanHolder.attach(newStore)
 
