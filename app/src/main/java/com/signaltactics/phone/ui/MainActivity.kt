@@ -47,6 +47,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         onboardingDoneState.value = prefs.getBoolean(KEY_ONBOARDING_DONE, false)
+        if (onboardingDoneState.value) startScanService()
         setContent {
             // Utilitarian Monitor surface: light theme, system font,
             // flat surfaces. No gradients, glass, or emoji.
