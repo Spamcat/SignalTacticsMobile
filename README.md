@@ -52,7 +52,7 @@ so the app restarts it on a watchdog.
 ## Install
 
 Download `app-release.apk` from the
-[Releases](https://github.com/Spamcat/signaltactics-android/releases)
+[Releases](https://github.com/Spamcat/SignalTacticsMobile/releases)
 page, allow installing from unknown sources, and open it. On first
 launch, grant Bluetooth and location permission.
 
