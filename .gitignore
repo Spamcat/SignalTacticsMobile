@@ -6,3 +6,5 @@ key.properties
 *.jks
 *.keystore
 plan.md
+progress.md
+.hermes/
