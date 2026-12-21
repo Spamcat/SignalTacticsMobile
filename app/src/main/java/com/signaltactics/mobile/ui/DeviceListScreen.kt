@@ -1,5 +1,6 @@
 package com.signaltactics.mobile.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -7,7 +8,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -78,10 +81,16 @@ fun groupFor(device: DeviceUi): String {
     }
 }
 
-/** Groups preserving the input (smoothed-distance) order within each group. */
-fun groupDevices(devices: List<DeviceUi>): List<Pair<String, List<DeviceUi>>> =
+/** Groups preserving the input (smoothed-distance) order within each group;
+ * favorites sort first within their group. */
+fun groupDevices(
+    devices: List<DeviceUi>,
+    favorites: Set<String> = emptySet(),
+): List<Pair<String, List<DeviceUi>>> =
     GROUP_ORDER.mapNotNull { group ->
-        val members = devices.filter { groupFor(it) == group }
+        val members = devices
+            .filter { groupFor(it) == group }
+            .sortedByDescending { it.address in favorites }
         if (members.isEmpty()) null else group to members
     }
 
@@ -91,8 +100,14 @@ fun DeviceListScreen(
     query: String,
     onQueryChange: (String) -> Unit,
     onDeviceClick: (DeviceUi) -> Unit,
+    favorites: Set<String> = emptySet(),
+    onToggleFavorite: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
+    // Hoisted scroll state: an implicit state inside LazyColumn is recreated
+    // whenever the list's composition restarts (e.g. while the detail sheet
+    // is open), which reset the scroll position to the top on every refresh.
+    val listState = rememberLazyListState()
     Column(modifier) {
         OutlinedTextField(
             value = query,
@@ -101,7 +116,7 @@ fun DeviceListScreen(
             singleLine = true,
             modifier = Modifier.fillMaxWidth().padding(8.dp),
         )
-        val groups = groupDevices(devices)
+        val groups = groupDevices(devices, favorites)
         if (groups.isEmpty()) {
             Text(
                 "No devices yet. Scanning starts after permissions are granted.",
@@ -109,7 +124,7 @@ fun DeviceListScreen(
             )
             return@Column
         }
-        LazyColumn {
+        LazyColumn(state = listState) {
             groups.forEach { (group, members) ->
                 item(key = "header-$group") {
                     Text(
@@ -120,7 +135,12 @@ fun DeviceListScreen(
                     )
                 }
                 items(members, key = { it.address }) { device ->
-                    DeviceRow(device, onClick = { onDeviceClick(device) })
+                    DeviceRow(
+                        device,
+                        isFavorite = device.address in favorites,
+                        onToggleFavorite = { onToggleFavorite(device.address) },
+                        onClick = { onDeviceClick(device) },
+                    )
                     HorizontalDivider()
                 }
             }
@@ -129,13 +149,29 @@ fun DeviceListScreen(
 }
 
 @Composable
-private fun DeviceRow(device: DeviceUi, onClick: () -> Unit) {
+private fun DeviceRow(
+    device: DeviceUi,
+    isFavorite: Boolean = false,
+    onToggleFavorite: () -> Unit = {},
+    onClick: () -> Unit,
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .then(if (isFavorite) Modifier.background(Color(0xFFFFF3D6)) else Modifier)
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 10.dp),
     ) {
+        IconButton(
+            onClick = onToggleFavorite,
+            modifier = Modifier.padding(end = 4.dp),
+        ) {
+            Text(
+                text = if (isFavorite) "★" else "☆",
+                style = MaterialTheme.typography.titleMedium,
+                color = if (isFavorite) Color(0xFFE65100) else Color(0xFFBDBDBD),
+            )
+        }
         Column(Modifier.weight(1f)) {
             Text(
                 text = device.name?.takeIf { it.isNotBlank() } ?: device.type ?: "Unknown device",

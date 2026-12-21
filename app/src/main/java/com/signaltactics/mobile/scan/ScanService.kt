@@ -78,6 +78,9 @@ object ScanHolder {
 
     /** Calibrate [address] at 1 m from its current smoothed RSSI. */
     fun calibrate(address: String): Double? = store?.calibrate(address)
+
+    /** Clear the 1 m calibration for [address]. */
+    fun resetCalibration(address: String) = store?.resetCalibration(address)
 }
 
 /**

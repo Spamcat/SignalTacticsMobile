@@ -30,6 +30,10 @@ class MainViewModel(
         _searchQuery.value = query
     }
 
+    val favorites: StateFlow<Set<String>> = FavoritesStore.favorites
+
+    fun toggleFavorite(address: String) = FavoritesStore.toggle(address)
+
     val devices: StateFlow<List<DeviceUi>> = combine(
         ScanHolder.devices,
         _searchQuery,

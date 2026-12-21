@@ -46,6 +46,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        FavoritesStore.init(this)
         onboardingDoneState.value = prefs.getBoolean(KEY_ONBOARDING_DONE, false)
         if (onboardingDoneState.value) startScanService()
         setContent {
@@ -64,6 +65,7 @@ class MainActivity : ComponentActivity() {
                     factory = MainViewModel.factory { vendorLookup.lookup(it) },
                 )
                 val devices by viewModel.devices.collectAsState()
+                val favorites by viewModel.favorites.collectAsState()
                 val events by viewModel.events.collectAsState()
                 val query by viewModel.searchQuery.collectAsState()
                 var tab by rememberSaveable { mutableStateOf(BottomTab.LIST) }
@@ -90,6 +92,8 @@ class MainActivity : ComponentActivity() {
                             query = query,
                             onQueryChange = viewModel::setSearchQuery,
                             onDeviceClick = { selected = it.address },
+                            favorites = favorites,
+                            onToggleFavorite = viewModel::toggleFavorite,
                             modifier = Modifier.padding(padding),
                         )
                         BottomTab.RADAR -> RadarScreen(

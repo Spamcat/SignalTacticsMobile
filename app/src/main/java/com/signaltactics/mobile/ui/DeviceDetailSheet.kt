@@ -1,12 +1,16 @@
 package com.signaltactics.mobile.ui
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
@@ -45,10 +49,20 @@ fun DeviceDetailSheet(
             )
             DetailLine("Last seen", formatTime(device.lastSeenMs))
             DetailLine("Seen", "${device.seenCount} packet(s)")
-            Button(
-                onClick = { ScanHolder.calibrate(device.address) },
-                modifier = Modifier.padding(top = 12.dp),
-            ) { Text("Calibrate at 1 m (hold device 1 m away)") }
+            Row(
+                Modifier.padding(top = 12.dp),
+                androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+            ) {
+                Button(
+                    onClick = { ScanHolder.calibrate(device.address) },
+                    modifier = Modifier.weight(1f),
+                ) { Text("Calibrate at 1 m (hold device 1 m away)") }
+                OutlinedButton(
+                    onClick = { ScanHolder.resetCalibration(device.address) },
+                    enabled = device.calibratedRefRssi != null,
+                    modifier = Modifier.widthIn(max = 88.dp),
+                ) { Text("Reset", style = MaterialTheme.typography.bodySmall) }
+            }
             // Sticky state: DeviceStore keeps the last state until a packet
             // carries new state bytes, so this is not necessarily from the
             // latest packet.

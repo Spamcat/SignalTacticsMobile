@@ -39,4 +39,11 @@ class DeviceGroupingTest {
         assertEquals(listOf("TVs", "Wearables", "Other"), groups.map { it.first })
         assertEquals(1, groups[0].second.size)
     }
+
+    @Test fun `favorites sort first within group`() {
+        val a = DeviceUi(address = "AA:00:00:00:00:01", type = "LG Smart TV")
+        val b = DeviceUi(address = "AA:00:00:00:00:02", type = "Samsung SmartTV")
+        val groups = groupDevices(listOf(a, b), favorites = setOf(b.address))
+        assertEquals(listOf(b, a), groups.single().second)
+    }
 }

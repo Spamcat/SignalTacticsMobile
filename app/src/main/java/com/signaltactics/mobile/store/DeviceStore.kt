@@ -140,6 +140,18 @@ class DeviceStore(
         return rssi
     }
 
+    /** Clear the 1 m calibration for [address], falling back to txPower/default distance. */
+    fun resetCalibration(address: String) {
+        if (calibration.remove(address) == null) return
+        val ui = tracked[address]?.ui ?: return
+        val distance = ui.smoothedRssi?.let { calcDist(it.toInt(), ui.txPower) }
+        tracked[address] = Tracked(
+            tracked[address]!!.filter,
+            ui.copy(distanceM = distance, calibratedRefRssi = null),
+        )
+        publish()
+    }
+
     /** Apply Cast-silence and expiry at [Clock.nowMs] (e.g. from a timer / UI loop). */
     fun tick() {
         sweep(clock.nowMs())

@@ -29,4 +29,23 @@ class CalibrationTest {
         // At the reference RSSI distance is exactly 1.0 m.
         assertEquals(1.0, store.devices.value.getValue("AA:BB:CC:DD:EE:FF").distanceM!!, 0.01)
     }
+
+    @Test
+    fun resetCalibrationRestoresDefaultDistance() = runTest {
+        val store = DeviceStore(clock = Clock { 1_000L }, calibration = mutableMapOf())
+        store.onAdvertisement(ad(-70))
+        store.calibrate("AA:BB:CC:DD:EE:FF")
+        store.resetCalibration("AA:BB:CC:DD:EE:FF")
+        val ui = store.devices.value.getValue("AA:BB:CC:DD:EE:FF")
+        assertEquals(2.75, ui.distanceM!!, 0.01)
+        assertEquals(null, ui.calibratedRefRssi)
+    }
+
+    @Test
+    fun resetCalibrationWithoutCalibrationIsNoOp() = runTest {
+        val store = DeviceStore(clock = Clock { 1_000L }, calibration = mutableMapOf())
+        store.onAdvertisement(ad(-70))
+        store.resetCalibration("AA:BB:CC:DD:EE:FF")
+        assertEquals(2.75, store.devices.value.getValue("AA:BB:CC:DD:EE:FF").distanceM!!, 0.01)
+    }
 }
