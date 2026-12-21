@@ -15,6 +15,7 @@ import com.signaltactics.phone.decode.PhoneState
 import com.signaltactics.phone.decode.QuestDecoder
 import com.signaltactics.phone.decode.SamsungTvDecoder
 import com.signaltactics.phone.decode.calcDist
+import com.signaltactics.phone.decode.distanceFromRef
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -45,6 +46,8 @@ class DeviceStore(
     private val clock: Clock = Clock { System.currentTimeMillis() },
     registry: DecoderRegistry? = null,
     private val phoneState: PhoneState = PhoneState(),
+    /** Measured 1 m reference RSSI per address (calibration). */
+    val calibration: MutableMap<String, Double> = mutableMapOf(),
 ) {
     private val registry: DecoderRegistry = registry ?: DecoderRegistry(
         listOf(
@@ -95,7 +98,8 @@ class DeviceStore(
             stateKind = stateKind(state),
             tags = ctx.intel.distinct(),
             smoothedRssi = smoothed,
-            distanceM = calcDist(ad.rssi, ad.txPower),
+            distanceM = calibration[ad.address]?.let { distanceFromRef(smoothed, it) }
+                ?: calcDist(ad.rssi, ad.txPower),
             lastSeenMs = ad.timestampMs,
             seenCount = (previous?.ui?.seenCount ?: 0) + 1,
             vendor = ctx.vendor,
@@ -120,6 +124,19 @@ class DeviceStore(
 
         sweep(ad.timestampMs)
         publish()
+    }
+
+    /** Record the device's current smoothed RSSI as its 1 m reference. */
+    fun calibrate(address: String): Double? {
+        val rssi = tracked[address]?.ui?.smoothedRssi ?: return null
+        calibration[address] = rssi
+        val ui = tracked[address]?.ui ?: return rssi
+        tracked[address] = Tracked(
+            tracked[address]!!.filter,
+            ui.copy(distanceM = distanceFromRef(rssi, rssi)),
+        )
+        publish()
+        return rssi
     }
 
     /** Apply Cast-silence and expiry at [Clock.nowMs] (e.g. from a timer / UI loop). */

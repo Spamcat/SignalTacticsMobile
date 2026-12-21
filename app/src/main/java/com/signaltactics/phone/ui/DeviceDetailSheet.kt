@@ -2,6 +2,7 @@ package com.signaltactics.phone.ui
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ModalBottomSheet
@@ -12,6 +13,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.signaltactics.phone.data.DeviceUi
+import com.signaltactics.phone.scan.ScanHolder
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -43,6 +45,10 @@ fun DeviceDetailSheet(
             )
             DetailLine("Last seen", formatTime(device.lastSeenMs))
             DetailLine("Seen", "${device.seenCount} packet(s)")
+            Button(
+                onClick = { ScanHolder.calibrate(device.address) },
+                modifier = Modifier.padding(top = 12.dp),
+            ) { Text("Calibrate at 1 m (hold device 1 m away)") }
             // Sticky state: DeviceStore keeps the last state until a packet
             // carries new state bytes, so this is not necessarily from the
             // latest packet.

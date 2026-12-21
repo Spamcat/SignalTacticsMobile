@@ -18,5 +18,9 @@ fun calcDist(rssi: Double, txPower: Int?): Double {
     if (txPower != null && txPower in -100..20) {
         ref = (txPower - 41).toDouble()
     }
-    return round(10.0.pow((ref - rssi) / (10 * PATH_LOSS_EXP)) * 100.0) / 100.0
+    return distanceFromRef(rssi, ref)
 }
+
+/** Distance from a measured 1 m reference RSSI (calibrated device). */
+fun distanceFromRef(rssi: Double, refRssi: Double): Double =
+    round(10.0.pow((refRssi - rssi) / (10 * PATH_LOSS_EXP)) * 100.0) / 100.0
