@@ -1,8 +1,10 @@
 package com.signaltactics.phone.ui
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -28,12 +30,36 @@ class MainActivity : ComponentActivity() {
     private val store = DeviceStore()
     private val vendorLookup by lazy { VendorLookup.fromAssets(this) }
 
+    private val prefs by lazy { getSharedPreferences(PREFS, MODE_PRIVATE) }
+    private val onboardingDoneState = androidx.compose.runtime.mutableStateOf(false)
+
+    private fun markOnboardingDone(startService: Boolean) {
+        prefs.edit().putBoolean(KEY_ONBOARDING_DONE, true).apply()
+        onboardingDoneState.value = true
+        if (startService) startScanService()
+    }
+
+    private val permissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions(),
+    ) { grants ->
+        if (grants.values.all { it }) markOnboardingDone(startService = true)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        onboardingDoneState.value = prefs.getBoolean(KEY_ONBOARDING_DONE, false)
         setContent {
             // Utilitarian Monitor surface: light theme, system font,
             // flat surfaces. No gradients, glass, or emoji.
             MaterialTheme(colorScheme = lightColorScheme()) {
+                if (!onboardingDoneState.value) {
+                    OnboardingScreen(
+                        onRequestPermissions = { permissionLauncher.launch(requiredPermissions().toTypedArray()) },
+                        onContinue = { markOnboardingDone(startService = true) },
+                        onSkip = { markOnboardingDone(startService = false) },
+                    )
+                    return@MaterialTheme
+                }
                 val viewModel: MainViewModel = viewModel(
                     factory = MainViewModel.factory(store) { vendorLookup.lookup(it) },
                 )
@@ -84,5 +110,26 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    /**
+     * Start the foreground ScanService. NOTE: ScanService (plan task 18)
+     * does not exist yet in this `ui` worktree (it lives on the `service`
+     * branch), so the class lookup / start is guarded: a missing class or
+     * undeclared service must not crash the app. Merge `service` first,
+     * then this becomes a plain startForegroundService call.
+     */
+    private fun startScanService() {
+        try {
+            val serviceClass = Class.forName("com.signaltactics.phone.scan.ScanService")
+            startForegroundService(Intent(this, serviceClass))
+        } catch (e: Exception) {
+            // ScanService not merged into this branch yet — see note above.
+        }
+    }
+
+    companion object {
+        private const val PREFS = "signaltactics_onboarding"
+        private const val KEY_ONBOARDING_DONE = "onboarding_done"
     }
 }
