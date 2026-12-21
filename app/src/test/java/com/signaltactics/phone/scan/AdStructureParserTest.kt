@@ -7,8 +7,14 @@ import org.junit.Test
 
 class AdStructureParserTest {
 
-    private fun ad(vararg parts: ByteArray): ByteArray =
-        parts.flatMap { listOf(it.size.toByte()) + it.toList() }.toByteArray()
+    private fun ad(vararg parts: ByteArray): ByteArray {
+        val out = mutableListOf<Byte>()
+        for (part in parts) {
+            out.add(part.size.toByte())
+            out.addAll(part.toList())
+        }
+        return out.toByteArray()
+    }
 
     @Test
     fun parsesNameTxPowerAndManufacturer() {
