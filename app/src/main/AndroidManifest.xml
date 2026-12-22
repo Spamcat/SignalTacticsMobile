@@ -11,6 +11,8 @@
 
     <application
         android:label="SignalTacticsMobile"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher"
         android:theme="@style/Theme.SignalTacticsMobile"
         android:exported="true">
         <service
