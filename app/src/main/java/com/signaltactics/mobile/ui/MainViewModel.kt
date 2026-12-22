@@ -61,7 +61,7 @@ class MainViewModel(
     init {
         viewModelScope.launch {
             ScanHolder.events.collect { event ->
-                _events.value = (_events.value + event).takeLast(MAX_EVENTS).reversed()
+                _events.value = (listOf(event) + _events.value).take(MAX_EVENTS)
             }
         }
     }
