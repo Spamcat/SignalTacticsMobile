@@ -204,6 +204,9 @@ private fun DeviceRow(
                 style = MaterialTheme.typography.bodySmall,
                 fontWeight = FontWeight.SemiBold,
                 color = stateColorFor(device.state, device.stateKind),
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
             )
             val distance = device.smoothedDistanceM()
             if (device.smoothedRssi != null || distance != null) {
@@ -211,7 +214,13 @@ private fun DeviceRow(
                     device.smoothedRssi?.let { "%.1f dBm".format(it) },
                     distance?.let { "%.1f m".format(it) },
                 )
-                Text(text = parts.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
+                Text(
+                    text = parts.joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }
