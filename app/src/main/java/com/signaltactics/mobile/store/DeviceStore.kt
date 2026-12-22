@@ -165,7 +165,6 @@ class DeviceStore(
     fun onAdvertisement(ad: Advertisement) {
         val ctx = DecodeContext.from(ad)
         registry.runAll(ctx)
-        phoneState.applyTo(ctx)
 
         val previous = tracked[ad.address]
         val state = ctx.state ?: previous?.ui?.state

@@ -152,4 +152,64 @@ class AppleContinuityTest {
         decoder.decode(c)
         assertTrue(c.intel.contains("NEARBY ACTION: Share Sheet / AirDrop Ready"))
     }
+
+    private fun calibrate(dec: AppleContinuityDecoder) {
+        dec.decode(ctx("1005331CAABBCC" + "0C0E" + "00" + "B900" + "00" + "0000000000000000000000",
+            timestampMs = 10_000L))
+        dec.decode(ctx("01" + "00".repeat(15) + "40",
+            serviceUuids = listOf("3E1D50CD-7E3E-427D-8E1C-B78AA87FE624"),
+            timestampMs = 10_500L))
+    }
+
+    @Test fun `calibration expires on tag change via decoder`() {
+        val phone = PhoneState()
+        val dec = AppleContinuityDecoder(phone)
+        calibrate(dec)
+        val newTag = ctx("10053B1CDDEEFF", timestampMs = 20_000L)
+        dec.decode(newTag)
+        assertFalse(newTag.intel.any { it.startsWith("PHONE:") })
+        assertEquals(PhoneState.State.Uncalibrated, phone.stateFor("AA:BB:CC:DD:EE:FF"))
+    }
+
+    @Test fun `calibration expires after 24h via decoder`() {
+        val phone = PhoneState()
+        val dec = AppleContinuityDecoder(phone)
+        calibrate(dec) // calibratedAtMs = 10_500
+        val at24h = 10_500L + PhoneState.CALIBRATION_EXPIRY_MS
+        val still = ctx("10053B1CAABBCC", timestampMs = at24h)
+        dec.decode(still)
+        assertEquals("PHONE: LOCKED", still.state)
+        val expired = ctx("10053B1CAABBCC", timestampMs = at24h + 1L)
+        dec.decode(expired)
+        assertFalse(expired.intel.any { it.startsWith("PHONE:") })
+        assertEquals(null, expired.state)
+    }
+
+    @Test fun `foreground-only forces UNLOCKED via decoder`() {
+        val fg = ctx("01" + "00".repeat(15) + "40",
+            serviceUuids = listOf("3E1D50CD-7E3E-427D-8E1C-B78AA87FE624"),
+            timestampMs = 5_000L)
+        decoder.decode(fg)
+        assertTrue(fg.intel.any { it.startsWith("APP IN FOREGROUND:") })
+        assertEquals("PHONE: UNLOCKED", fg.state)
+    }
+
+    @Test fun `negative and skewed packet times rejected via decoder`() {
+        val neg = ctx("10053B1CAABBCC", timestampMs = -1L)
+        decoder.decode(neg)
+        assertFalse(neg.intel.any { it.startsWith("PHONE:") })
+        val negFg = ctx("01" + "00".repeat(15) + "40",
+            serviceUuids = listOf("3E1D50CD-7E3E-427D-8E1C-B78AA87FE624"),
+            timestampMs = -1L)
+        decoder.decode(negFg)
+        assertFalse(negFg.intel.any { it.startsWith("PHONE:") })
+
+        val phone = PhoneState()
+        val dec = AppleContinuityDecoder(phone)
+        calibrate(dec) // calibratedAtMs = 10_500
+        val skewed = ctx("10053B1CAABBCC", timestampMs = 5_000L)
+        dec.decode(skewed)
+        assertFalse(skewed.intel.any { it.startsWith("PHONE:") })
+        assertEquals(PhoneState.State.Uncalibrated, phone.stateFor("AA:BB:CC:DD:EE:FF"))
+    }
 }
