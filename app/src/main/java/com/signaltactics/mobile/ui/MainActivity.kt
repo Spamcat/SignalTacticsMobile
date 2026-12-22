@@ -10,8 +10,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -52,15 +54,24 @@ class MainActivity : ComponentActivity() {
         setContent {
             // Utilitarian Monitor surface: light theme, system font,
             // flat surfaces. No gradients, glass, or emoji.
-            MaterialTheme(colorScheme = lightColorScheme()) {
+            MaterialTheme(
+                colorScheme = lightColorScheme(
+                    background = Color(0xFFFFFFFF),
+                    onBackground = Color(0xFF000000),
+                    surface = Color(0xFFFFFFFF),
+                    onSurface = Color(0xFF000000),
+                    surfaceContainer = Color(0xFFFFFFFF),
+                    onSurfaceVariant = Color(0xFF000000),
+                ),
+            ) {
+                Surface(color = Color(0xFFFFFFFF)) {
                 if (!onboardingDoneState.value) {
                     OnboardingScreen(
                         onRequestPermissions = { permissionLauncher.launch(requiredPermissions().toTypedArray()) },
                         onContinue = { markOnboardingDone(startService = true) },
                         onSkip = { markOnboardingDone(startService = false) },
                     )
-                    return@MaterialTheme
-                }
+                } else {
                 val viewModel: MainViewModel = viewModel(
                     factory = MainViewModel.factory { vendorLookup.lookup(it) },
                 )
@@ -111,6 +122,8 @@ class MainActivity : ComponentActivity() {
                         device = selectedDevice,
                         onDismiss = { selected = null },
                     )
+                }
+                }
                 }
             }
         }

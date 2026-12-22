@@ -44,6 +44,28 @@ class AdStructureParserTest {
     }
 
     @Test
+    fun parses32BitServiceUuid() {
+        val bytes = ad(
+            byteArrayOf(0x06.toByte(), 0x78.toByte(), 0x56.toByte(), 0x34.toByte(), 0x12.toByte()), // 0x12345678
+        )
+        val parsed = BleScanner.parseAdStructures(bytes)
+        assertEquals(listOf("12345678-0000-1000-8000-00805f9b34fb"), parsed.serviceUuids)
+    }
+
+    @Test
+    fun parses128BitServiceUuid() {
+        val bytes = ad(
+            byteArrayOf(0x07.toByte(),
+                0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08,
+                0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x0E, 0x0F, 0x10,
+            ),
+        )
+        val parsed = BleScanner.parseAdStructures(bytes)
+        assertEquals(1, parsed.serviceUuids.size)
+        assertEquals(36, parsed.serviceUuids[0].length)
+    }
+
+    @Test
     fun malformedTailIsDropped() {
         val bytes = byteArrayOf(0x05.toByte(), 0x09.toByte(), 'A'.code.toByte(), 'B'.code.toByte()) // truncated
         val parsed = BleScanner.parseAdStructures(bytes)

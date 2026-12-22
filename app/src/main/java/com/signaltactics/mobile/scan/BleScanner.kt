@@ -127,6 +127,10 @@ class BleScanner(
                 val unit = payload.copyOfRange(idx * unitBytes, (idx + 1) * unitBytes)
                 if (unitBytes == 2) {
                     formatUuid(unit[0].toInt() and 0xFF, unit[1].toInt() and 0xFF)
+                } else if (unitBytes == 4) {
+                    // 32-bit UUID: first group is the value, rest is the base.
+                    val hex = unit.joinToString("") { "%02x".format(it.toInt() and 0xFF) }
+                    "${hex.reversed().chunked(2).reversed().joinToString("")}-0000-1000-8000-00805f9b34fb"
                 } else {
                     val hex = unit.joinToString("") { "%02x".format(it.toInt() and 0xFF) }
                     // 128-bit UUIDs arrive little-endian; reverse for display.
