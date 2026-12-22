@@ -41,12 +41,16 @@ fun DeviceDetailSheet(
             DetailLine("Vendor", device.vendor ?: "—")
             val distance = device.smoothedDistanceM()
             DetailLine(
-                "RSSI + distance",
-                listOfNotNull(
-                    device.smoothedRssi?.let { "%.1f dBm (smoothed)".format(it) },
-                    distance?.let { "%.1f m (smoothed)".format(it) },
-                    device.distanceM?.let { "%.1f m (last packet)".format(it) },
-                ).joinToString(" · ").ifEmpty { "—" },
+                "RSSI (smoothed)",
+                device.smoothedRssi?.let { "%.1f dBm".format(it) } ?: "—",
+            )
+            DetailLine(
+                "Distance (smoothed)",
+                distance?.let { "%.1f m".format(it) } ?: "—",
+            )
+            DetailLine(
+                "Distance (last packet)",
+                device.distanceM?.let { "%.1f m".format(it) } ?: "—",
             )
             DetailLine("Last seen", formatTime(device.lastSeenMs))
             DetailLine("Seen", "${device.seenCount} packet(s)")
