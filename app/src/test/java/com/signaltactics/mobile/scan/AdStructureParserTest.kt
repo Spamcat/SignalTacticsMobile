@@ -61,8 +61,26 @@ class AdStructureParserTest {
             ),
         )
         val parsed = BleScanner.parseAdStructures(bytes)
-        assertEquals(1, parsed.serviceUuids.size)
-        assertEquals(36, parsed.serviceUuids[0].length)
+        assertEquals(
+            listOf("100f0e0d-0c0b-0a09-0807-060504030201"),
+            parsed.serviceUuids,
+        )
+    }
+
+    @Test
+    fun parses128BitServiceData() {
+        val bytes = ad(
+            byteArrayOf(0x20.toByte(),
+                0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08,
+                0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x0E, 0x0F, 0x10,
+                0xAA.toByte(),
+            ),
+        )
+        val parsed = BleScanner.parseAdStructures(bytes)
+        assertArrayEquals(
+            byteArrayOf(0xAA.toByte()),
+            parsed.serviceData["100f0e0d-0c0b-0a09-0807-060504030201"],
+        )
     }
 
     @Test

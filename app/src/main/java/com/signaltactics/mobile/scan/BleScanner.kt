@@ -111,10 +111,15 @@ class BleScanner(
                             payload.copyOfRange(2, payload.size)
                     }
                     0x02, 0x03 -> uuids += parseUuids(payload, 2)
-                    0x06, 0x07 -> uuids += parseUuids(payload, 4)
-                    0x16, 0x20 -> if (payload.size >= 2) {
+                    0x06 -> uuids += parseUuids(payload, 4)
+                    0x07 -> uuids += parseUuids(payload, 16)
+                    0x16 -> if (payload.size >= 2) {
                         serviceData[formatUuid(payload[0].toInt() and 0xFF, payload[1].toInt() and 0xFF)] =
                             payload.copyOfRange(2, payload.size)
+                    }
+                    0x20 -> if (payload.size >= 16) {
+                        serviceData[parseUuids(payload.copyOfRange(0, 16), 16).single()] =
+                            payload.copyOfRange(16, payload.size)
                     }
                 }
                 i += 1 + len
@@ -128,16 +133,15 @@ class BleScanner(
                 if (unitBytes == 2) {
                     formatUuid(unit[0].toInt() and 0xFF, unit[1].toInt() and 0xFF)
                 } else if (unitBytes == 4) {
-                    // 32-bit UUID: first group is the value, rest is the base.
-                    val hex = unit.joinToString("") { "%02x".format(it.toInt() and 0xFF) }
-                    "${hex.reversed().chunked(2).reversed().joinToString("")}-0000-1000-8000-00805f9b34fb"
+                    // 32-bit UUID: little-endian bytes, first group is the value.
+                    val hex = unit.reversed().joinToString("") { "%02x".format(it.toInt() and 0xFF) }
+                    "${hex}-0000-1000-8000-00805f9b34fb"
                 } else {
-                    val hex = unit.joinToString("") { "%02x".format(it.toInt() and 0xFF) }
-                    // 128-bit UUIDs arrive little-endian; reverse for display.
-                    val reversed = hex.reversed().chunked(2).reversed().joinToString("")
-                    "${reversed.substring(0, 8)}-${reversed.substring(8, 12)}-" +
-                        "${reversed.substring(12, 16)}-${reversed.substring(16, 20)}-" +
-                        reversed.substring(20)
+                    // 128-bit UUIDs arrive little-endian; reverse byte order for display.
+                    val hex = unit.reversed().joinToString("") { "%02x".format(it.toInt() and 0xFF) }
+                    "${hex.substring(0, 8)}-${hex.substring(8, 12)}-" +
+                        "${hex.substring(12, 16)}-${hex.substring(16, 20)}-" +
+                        hex.substring(20)
                 }
             }
 
