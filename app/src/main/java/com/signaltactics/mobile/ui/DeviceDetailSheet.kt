@@ -2,6 +2,7 @@ package com.signaltactics.mobile.ui
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Button
@@ -30,7 +31,7 @@ fun DeviceDetailSheet(
     modifier: Modifier = Modifier,
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss, modifier = modifier) {
-        Column(Modifier.padding(16.dp)) {
+        Column(Modifier.padding(16.dp).navigationBarsPadding()) {
             Text(
                 text = device.name?.takeIf { it.isNotBlank() } ?: device.type ?: "Unknown device",
                 fontWeight = FontWeight.SemiBold,
