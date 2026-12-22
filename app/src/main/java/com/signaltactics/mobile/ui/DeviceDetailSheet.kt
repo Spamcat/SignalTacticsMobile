@@ -95,11 +95,15 @@ private fun DetailLine(
     color: androidx.compose.ui.graphics.Color? = null,
 ) {
     androidx.compose.foundation.layout.Row(Modifier.padding(vertical = 2.dp)) {
-        Text("$label: ", fontWeight = FontWeight.Medium)
+        Text("$label: ", fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
         Text(
             text = value,
             fontFamily = if (mono) FontFamily.Monospace else FontFamily.Default,
             color = color ?: androidx.compose.material3.MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f),
+            maxLines = 1,
+            softWrap = false,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
         )
     }
 }
