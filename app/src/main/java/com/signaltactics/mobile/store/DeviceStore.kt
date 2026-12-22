@@ -4,6 +4,7 @@ import com.signaltactics.mobile.data.Advertisement
 import com.signaltactics.mobile.data.DecodeContext
 import com.signaltactics.mobile.data.DeviceUi
 import com.signaltactics.mobile.data.Event
+import com.signaltactics.mobile.decode.AirPodsDecoder
 import com.signaltactics.mobile.decode.AppleContinuityDecoder
 import com.signaltactics.mobile.decode.CastDecoder
 import com.signaltactics.mobile.decode.Clock
@@ -62,6 +63,7 @@ class DeviceStore(
             XiaomiThSensorDecoder(),
             MiBandDecoder(),
             IBeaconDecoder(),
+            AirPodsDecoder(),
             FallbackDecoder(),
         ),
     )
