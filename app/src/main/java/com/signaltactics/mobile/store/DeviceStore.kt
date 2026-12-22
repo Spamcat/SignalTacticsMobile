@@ -4,16 +4,40 @@ import com.signaltactics.mobile.data.Advertisement
 import com.signaltactics.mobile.data.DecodeContext
 import com.signaltactics.mobile.data.DeviceUi
 import com.signaltactics.mobile.data.Event
+import com.signaltactics.mobile.decode.AirthingsMonitorDecoder
+import com.signaltactics.mobile.decode.AqaraDeviceDecoder
+import com.signaltactics.mobile.decode.AugustLockDecoder
 import com.signaltactics.mobile.decode.AppleContinuityDecoder
 import com.signaltactics.mobile.decode.CastDecoder
 import com.signaltactics.mobile.decode.Clock
+import com.signaltactics.mobile.decode.DanalockDecoder
 import com.signaltactics.mobile.decode.DecoderRegistry
+import com.signaltactics.mobile.decode.EaseeChargerDecoder
+import com.signaltactics.mobile.decode.EpsonDeviceDecoder
 import com.signaltactics.mobile.decode.FallbackDecoder
+import com.signaltactics.mobile.decode.GoveeDeviceDecoder
+import com.signaltactics.mobile.decode.GrundfosPumpDecoder
+import com.signaltactics.mobile.decode.HaminaClipDecoder
+import com.signaltactics.mobile.decode.HpPrinterDecoder
+import com.signaltactics.mobile.decode.HusqvarnaDeviceDecoder
+import com.signaltactics.mobile.decode.InnohomeDecoder
+import com.signaltactics.mobile.decode.JabraHeadsetDecoder
 import com.signaltactics.mobile.decode.KalmanFilter
 import com.signaltactics.mobile.decode.LgTvDecoder
+import com.signaltactics.mobile.decode.MitsubishiElectricDecoder
+import com.signaltactics.mobile.decode.NespressoVertuoDecoder
+import com.signaltactics.mobile.decode.ObdelevenDecoder
+import com.signaltactics.mobile.decode.PhilipsHueDecoder
+import com.signaltactics.mobile.decode.PlejdMeshDecoder
 import com.signaltactics.mobile.decode.PhoneState
 import com.signaltactics.mobile.decode.QuestDecoder
+import com.signaltactics.mobile.decode.RuuviTagDecoder
+import com.signaltactics.mobile.decode.RuwidoRemoteDecoder
 import com.signaltactics.mobile.decode.SamsungTvDecoder
+import com.signaltactics.mobile.decode.TeltonikaGpsDecoder
+import com.signaltactics.mobile.decode.TuyaSmartDecoder
+import com.signaltactics.mobile.decode.VesyncDeviceDecoder
+import com.signaltactics.mobile.decode.ZaptecChargerDecoder
 import com.signaltactics.mobile.decode.calcDist
 import com.signaltactics.mobile.decode.distanceFromRef
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -56,6 +80,30 @@ class DeviceStore(
             AppleContinuityDecoder(phoneState),
             QuestDecoder(),
             CastDecoder(),
+            RuuviTagDecoder(),
+            AirthingsMonitorDecoder(),
+            TeltonikaGpsDecoder(),
+            ZaptecChargerDecoder(),
+            EaseeChargerDecoder(),
+            PlejdMeshDecoder(),
+            AugustLockDecoder(),
+            DanalockDecoder(),
+            MitsubishiElectricDecoder(),
+            InnohomeDecoder(),
+            VesyncDeviceDecoder(),
+            GrundfosPumpDecoder(),
+            HusqvarnaDeviceDecoder(),
+            RuwidoRemoteDecoder(),
+            ObdelevenDecoder(),
+            HpPrinterDecoder(),
+            EpsonDeviceDecoder(),
+            NespressoVertuoDecoder(),
+            TuyaSmartDecoder(),
+            JabraHeadsetDecoder(),
+            HaminaClipDecoder(),
+            PhilipsHueDecoder(),
+            AqaraDeviceDecoder(),
+            GoveeDeviceDecoder(),
             FallbackDecoder(),
         ),
     )
