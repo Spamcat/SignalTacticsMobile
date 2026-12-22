@@ -10,6 +10,19 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 
+/** Minimal legacy-scan surface, so [BleScanner] can be unit-tested without a real adapter. */
+interface LeScanAdapter {
+    val isEnabled: Boolean
+    fun startLeScan(callback: BluetoothAdapter.LeScanCallback): Boolean
+    fun stopLeScan(callback: BluetoothAdapter.LeScanCallback)
+}
+
+private class BluetoothLeScanAdapter(private val adapter: BluetoothAdapter) : LeScanAdapter {
+    override val isEnabled: Boolean get() = adapter.isEnabled
+    override fun startLeScan(callback: BluetoothAdapter.LeScanCallback): Boolean = adapter.startLeScan(callback)
+    override fun stopLeScan(callback: BluetoothAdapter.LeScanCallback) = adapter.stopLeScan(callback)
+}
+
 /**
  * Passive BLE scan via the legacy [BluetoothAdapter.startLeScan] API.
  *
@@ -22,7 +35,7 @@ import kotlinx.coroutines.flow.asSharedFlow
  * manufacturer/service data and txPowerLevel, so decoders are unaffected.
  */
 class BleScanner(
-    private val adapter: BluetoothAdapter,
+    private val adapter: LeScanAdapter,
 ) {
     private val _advertisements = MutableSharedFlow<Advertisement>(
         replay = 0,
@@ -33,12 +46,23 @@ class BleScanner(
     val advertisements: SharedFlow<Advertisement> = _advertisements.asSharedFlow()
 
     private val callback = BluetoothAdapter.LeScanCallback { device, rssi, recordBytes ->
-        _advertisements.tryEmit(fromLeScan(device, recordBytes, rssi))
+        onResult(device.address, recordBytes, rssi, System.currentTimeMillis())
     }
 
     @Volatile
     private var scanning = false
 
+    @Volatile
+    private var _lastResultMs: Long? = null
+
+    /** Timestamp of the most recent scan callback, or null if none has arrived. */
+    val lastResultMs: Long?
+        get() = _lastResultMs
+
+    val isScanning: Boolean
+        get() = scanning
+
+    /** Start scanning; returns true only if the adapter actually started a scan. */
     fun start(): Boolean {
         if (scanning) return true
         if (!adapter.isEnabled) return false
@@ -58,14 +82,44 @@ class BleScanner(
         start()
     }
 
+    /** Record one callback result: stamp [lastResultMs] and forward the parsed advertisement. */
+    internal fun onResult(address: String, recordBytes: ByteArray, rssi: Int, timestampMs: Long) {
+        _lastResultMs = timestampMs
+        _advertisements.tryEmit(fromLeScanAddress(address, recordBytes, rssi, timestampMs))
+    }
+
     companion object {
         fun create(context: Context): BleScanner {
             val manager = context.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager
-            return BleScanner(manager.adapter)
+            return BleScanner(BluetoothLeScanAdapter(manager.adapter))
+        }
+
+        fun fromLeScanAddress(
+            address: String,
+            recordBytes: ByteArray,
+            rssi: Int,
+            timestampMs: Long = System.currentTimeMillis(),
+        ): Advertisement {
+            val parsed = parseAdStructures(recordBytes)
+            return Advertisement(
+                address = address,
+                name = parsed.name,
+                rssi = rssi,
+                txPower = parsed.txPower,
+                manufacturerData = parsed.manufacturerData,
+                serviceUuids = parsed.serviceUuids,
+                serviceData = parsed.serviceData,
+                timestampMs = timestampMs,
+            )
         }
 
         /** Parse one legacy scan result's raw AD bytes. */
-        fun fromLeScan(device: BluetoothDevice, recordBytes: ByteArray, rssi: Int): Advertisement {
+        fun fromLeScan(
+            device: BluetoothDevice,
+            recordBytes: ByteArray,
+            rssi: Int,
+            timestampMs: Long = System.currentTimeMillis(),
+        ): Advertisement {
             val parsed = parseAdStructures(recordBytes)
             val manufacturerData: Map<Int, ByteArray> = parsed.manufacturerData
             val serviceUuids: List<String> = parsed.serviceUuids
@@ -78,7 +132,7 @@ class BleScanner(
                 manufacturerData = manufacturerData,
                 serviceUuids = serviceUuids,
                 serviceData = serviceData,
-                timestampMs = System.currentTimeMillis(),
+                timestampMs = timestampMs,
             )
         }
 

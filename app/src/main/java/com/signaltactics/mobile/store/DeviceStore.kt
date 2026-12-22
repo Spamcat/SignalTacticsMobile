@@ -104,7 +104,7 @@ class DeviceStore(
     private val calibration: MutableMap<String, Double> = mutableMapOf()
     private val registry: DecoderRegistry = registry ?: DecoderRegistry(
         listOf(
-            SamsungTvDecoder(clock),
+            SamsungTvDecoder(),
             LgTvDecoder(),
             AppleContinuityDecoder(phoneState),
             QuestDecoder(),
