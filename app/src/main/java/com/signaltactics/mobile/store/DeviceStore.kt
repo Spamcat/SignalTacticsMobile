@@ -8,6 +8,23 @@ import com.signaltactics.mobile.decode.AirthingsMonitorDecoder
 import com.signaltactics.mobile.decode.AqaraDeviceDecoder
 import com.signaltactics.mobile.decode.AugustLockDecoder
 import com.signaltactics.mobile.decode.AppleContinuityDecoder
+import com.signaltactics.mobile.decode.TileTrackerDecoder
+import com.signaltactics.mobile.decode.SamsungFindDecoder
+import com.signaltactics.mobile.decode.SamsungApplianceDecoder
+import com.signaltactics.mobile.decode.QuickShareDecoder
+import com.signaltactics.mobile.decode.NintendoDeviceDecoder
+import com.signaltactics.mobile.decode.MicrosoftSwiftPairDecoder
+import com.signaltactics.mobile.decode.LeAudioDecoder
+import com.signaltactics.mobile.decode.JblTuneLeDecoder
+import com.signaltactics.mobile.decode.HomeByNameDecoder
+import com.signaltactics.mobile.decode.HisenseTvRemoteDecoder
+import com.signaltactics.mobile.decode.GoogleFcf1Decoder
+import com.signaltactics.mobile.decode.DultTrackerDecoder
+import com.signaltactics.mobile.decode.CarDigitalKeyDecoder
+import com.signaltactics.mobile.decode.CarByNameDecoder
+import com.signaltactics.mobile.decode.BowersWilkinsLeDecoder
+import com.signaltactics.mobile.decode.BoseAudioDecoder
+import com.signaltactics.mobile.decode.AudioByNameDecoder
 import com.signaltactics.mobile.decode.CastDecoder
 import com.signaltactics.mobile.decode.Clock
 import com.signaltactics.mobile.decode.DanalockDecoder
@@ -104,6 +121,23 @@ class DeviceStore(
             PhilipsHueDecoder(),
             AqaraDeviceDecoder(),
             GoveeDeviceDecoder(),
+            MicrosoftSwiftPairDecoder(),
+            TileTrackerDecoder(),
+            BoseAudioDecoder(),
+            JblTuneLeDecoder(),
+            BowersWilkinsLeDecoder(),
+            HisenseTvRemoteDecoder(),
+            SamsungApplianceDecoder(),
+            SamsungFindDecoder(),
+            GoogleFcf1Decoder(),
+            QuickShareDecoder(),
+            NintendoDeviceDecoder(),
+            LeAudioDecoder(),
+            AudioByNameDecoder(),
+            CarByNameDecoder(),
+            HomeByNameDecoder(),
+            DultTrackerDecoder(),
+            CarDigitalKeyDecoder(),
             FallbackDecoder(),
         ),
     )
