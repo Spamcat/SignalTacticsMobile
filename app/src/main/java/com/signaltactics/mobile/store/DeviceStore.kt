@@ -14,6 +14,7 @@ import com.signaltactics.mobile.decode.LgTvDecoder
 import com.signaltactics.mobile.decode.PhoneState
 import com.signaltactics.mobile.decode.QuestDecoder
 import com.signaltactics.mobile.decode.SamsungTvDecoder
+import com.signaltactics.mobile.decode.XiaomiThSensorDecoder
 import com.signaltactics.mobile.decode.calcDist
 import com.signaltactics.mobile.decode.distanceFromRef
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -56,6 +57,7 @@ class DeviceStore(
             AppleContinuityDecoder(phoneState),
             QuestDecoder(),
             CastDecoder(),
+            XiaomiThSensorDecoder(),
             FallbackDecoder(),
         ),
     )
