@@ -12,6 +12,7 @@ import com.signaltactics.mobile.decode.FallbackDecoder
 import com.signaltactics.mobile.decode.KalmanFilter
 import com.signaltactics.mobile.decode.LgTvDecoder
 import com.signaltactics.mobile.decode.PhoneState
+import com.signaltactics.mobile.decode.MiBandDecoder
 import com.signaltactics.mobile.decode.QuestDecoder
 import com.signaltactics.mobile.decode.SamsungTvDecoder
 import com.signaltactics.mobile.decode.XiaomiThSensorDecoder
@@ -58,6 +59,7 @@ class DeviceStore(
             QuestDecoder(),
             CastDecoder(),
             XiaomiThSensorDecoder(),
+            MiBandDecoder(),
             FallbackDecoder(),
         ),
     )
