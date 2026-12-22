@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -53,9 +55,14 @@ fun OnboardingScreen(
     Column(
         modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(16.dp),
+            .statusBarsPadding()
+            .navigationBarsPadding(),
     ) {
+        Column(
+            Modifier.weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+        ) {
         Text("SignalTacticsMobile", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
         Text("Passive BLE listening", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 16.dp))
         Text(
@@ -88,9 +95,11 @@ fun OnboardingScreen(
                 "(AGPL-3.0). Decoder logic ported from SignalTactics. See LICENSE " +
                 "and NOTICE.md in the source repository.",
         )
+        }
+        Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
         Button(
             onClick = onRequestPermissions,
-            modifier = Modifier.fillMaxWidth().padding(top = 24.dp),
+            modifier = Modifier.fillMaxWidth(),
         ) { Text("Request permissions") }
         Button(
             onClick = onContinue,
@@ -99,6 +108,7 @@ fun OnboardingScreen(
         ) { Text("Continue") }
         TextButton(onClick = onSkip, modifier = Modifier.fillMaxWidth()) {
             Text("Skip for now")
+        }
         }
     }
 }
