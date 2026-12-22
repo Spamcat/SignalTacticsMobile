@@ -5,9 +5,11 @@ import com.signaltactics.mobile.data.DecodeContext
 import com.signaltactics.mobile.data.DeviceUi
 import com.signaltactics.mobile.data.Event
 import com.signaltactics.mobile.decode.AirthingsMonitorDecoder
+import com.signaltactics.mobile.decode.AirPodsDecoder
 import com.signaltactics.mobile.decode.AqaraDeviceDecoder
 import com.signaltactics.mobile.decode.AugustLockDecoder
 import com.signaltactics.mobile.decode.AppleContinuityDecoder
+import com.signaltactics.mobile.decode.BthomeDecoder
 import com.signaltactics.mobile.decode.TileTrackerDecoder
 import com.signaltactics.mobile.decode.SamsungFindDecoder
 import com.signaltactics.mobile.decode.SamsungApplianceDecoder
@@ -37,6 +39,7 @@ import com.signaltactics.mobile.decode.GrundfosPumpDecoder
 import com.signaltactics.mobile.decode.HaminaClipDecoder
 import com.signaltactics.mobile.decode.HpPrinterDecoder
 import com.signaltactics.mobile.decode.HusqvarnaDeviceDecoder
+import com.signaltactics.mobile.decode.IBeaconDecoder
 import com.signaltactics.mobile.decode.InnohomeDecoder
 import com.signaltactics.mobile.decode.JabraHeadsetDecoder
 import com.signaltactics.mobile.decode.KalmanFilter
@@ -47,6 +50,7 @@ import com.signaltactics.mobile.decode.ObdelevenDecoder
 import com.signaltactics.mobile.decode.PhilipsHueDecoder
 import com.signaltactics.mobile.decode.PlejdMeshDecoder
 import com.signaltactics.mobile.decode.PhoneState
+import com.signaltactics.mobile.decode.MiBandDecoder
 import com.signaltactics.mobile.decode.QuestDecoder
 import com.signaltactics.mobile.decode.RuuviTagDecoder
 import com.signaltactics.mobile.decode.RuwidoRemoteDecoder
@@ -54,6 +58,7 @@ import com.signaltactics.mobile.decode.SamsungTvDecoder
 import com.signaltactics.mobile.decode.TeltonikaGpsDecoder
 import com.signaltactics.mobile.decode.TuyaSmartDecoder
 import com.signaltactics.mobile.decode.VesyncDeviceDecoder
+import com.signaltactics.mobile.decode.XiaomiThSensorDecoder
 import com.signaltactics.mobile.decode.ZaptecChargerDecoder
 import com.signaltactics.mobile.decode.calcDist
 import com.signaltactics.mobile.decode.distanceFromRef
@@ -138,6 +143,11 @@ class DeviceStore(
             HomeByNameDecoder(),
             DultTrackerDecoder(),
             CarDigitalKeyDecoder(),
+            XiaomiThSensorDecoder(),
+            MiBandDecoder(),
+            IBeaconDecoder(),
+            AirPodsDecoder(),
+            BthomeDecoder(),
             FallbackDecoder(),
         ),
     )
