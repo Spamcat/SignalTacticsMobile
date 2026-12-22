@@ -4,6 +4,9 @@ import com.signaltactics.mobile.data.Advertisement
 import com.signaltactics.mobile.decode.Clock
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assert.assertNull
+import java.lang.reflect.Modifier
 import org.junit.Test
 
 class CalibrationTest {
@@ -21,7 +24,7 @@ class CalibrationTest {
 
     @Test
     fun calibratedReferenceDrivesDistance() = runTest {
-        val store = DeviceStore(clock = Clock { 1_000L }, calibration = mutableMapOf())
+        val store = DeviceStore(clock = Clock { 1_000L })
         store.onAdvertisement(ad(-70))
         // Uncalibrated: default -59 ref gives 2.75 m at -70 dBm.
         assertEquals(2.75, store.devices.value.getValue("AA:BB:CC:DD:EE:FF").distanceM!!, 0.01)
@@ -32,7 +35,7 @@ class CalibrationTest {
 
     @Test
     fun resetCalibrationRestoresDefaultDistance() = runTest {
-        val store = DeviceStore(clock = Clock { 1_000L }, calibration = mutableMapOf())
+        val store = DeviceStore(clock = Clock { 1_000L })
         store.onAdvertisement(ad(-70))
         store.calibrate("AA:BB:CC:DD:EE:FF")
         store.resetCalibration("AA:BB:CC:DD:EE:FF")
@@ -43,9 +46,26 @@ class CalibrationTest {
 
     @Test
     fun resetCalibrationWithoutCalibrationIsNoOp() = runTest {
-        val store = DeviceStore(clock = Clock { 1_000L }, calibration = mutableMapOf())
+        val store = DeviceStore(clock = Clock { 1_000L })
         store.onAdvertisement(ad(-70))
         store.resetCalibration("AA:BB:CC:DD:EE:FF")
         assertEquals(2.75, store.devices.value.getValue("AA:BB:CC:DD:EE:FF").distanceM!!, 0.01)
+    }
+
+    @Test
+    fun calibrateUnknownAddressReturnsNullAndResetIsNoOp() = runTest {
+        val store = DeviceStore(clock = Clock { 1_000L })
+        assertNull(store.calibrate("AA:BB:CC:DD:EE:FF"))
+        store.resetCalibration("AA:BB:CC:DD:EE:FF")
+        store.onAdvertisement(ad(-70))
+        assertEquals(2.75, store.devices.value.getValue("AA:BB:CC:DD:EE:FF").distanceM!!, 0.01)
+    }
+
+    @Test
+    fun calibrationIsPrivateNoPublicMutableMap() = runTest {
+        val fields = DeviceStore::class.java.declaredFields
+        assertTrue(fields.none { it.name == "calibration" && Modifier.isPublic(it.modifiers) })
+        val ctor = DeviceStore::class.java.constructors.first()
+        assertTrue(ctor.parameterTypes.none { it == java.util.Map::class.java })
     }
 }

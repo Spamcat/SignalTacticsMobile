@@ -69,6 +69,12 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 
+/** Explicit per-device lifecycle. [Active] = seen recently; [CastSilent]
+ * = a Cast device silent past [DeviceStore.CAST_SILENCE_MS] (state falls
+ * back to `UNKNOWN`); [Expired] = unseen past [DeviceStore.EXPIRY_MS]
+ * (removed from the snapshot). */
+enum class DeviceLifecycle { Active, CastSilent, Expired }
+
 /**
  * Per-address decoded-device store: one [KalmanFilter] per address, sticky
  * decoded state (a packet without state bytes keeps the last state),
@@ -92,9 +98,10 @@ class DeviceStore(
     private val clock: Clock = Clock { System.currentTimeMillis() },
     registry: DecoderRegistry? = null,
     private val phoneState: PhoneState = PhoneState(),
-    /** Measured 1 m reference RSSI per address (calibration). */
-    val calibration: MutableMap<String, Double> = mutableMapOf(),
 ) {
+    /** Measured 1 m reference RSSI per address (calibration). Private:
+     * only [calibrate] / [resetCalibration] mutate it. */
+    private val calibration: MutableMap<String, Double> = mutableMapOf()
     private val registry: DecoderRegistry = registry ?: DecoderRegistry(
         listOf(
             SamsungTvDecoder(clock),
@@ -158,6 +165,13 @@ class DeviceStore(
     /** Current snapshot, keyed by address. */
     val devices: StateFlow<Map<String, DeviceUi>> = _devices.asStateFlow()
 
+    private val _lifecycles = MutableStateFlow<Map<String, DeviceLifecycle>>(emptyMap())
+    /** Lifecycle per address (kept after expiry, as [DeviceLifecycle.Expired]). */
+    val lifecycles: StateFlow<Map<String, DeviceLifecycle>> = _lifecycles.asStateFlow()
+    private val lastLifecycle = LinkedHashMap<String, DeviceLifecycle>()
+    /** Lifecycle of [address], or null if never seen. */
+    fun lifecycle(address: String): DeviceLifecycle? = lastLifecycle[address]
+
     private val _events = MutableSharedFlow<Event>(replay = 0, extraBufferCapacity = 64)
     /** Emitted only when a device's state actually changes. */
     val events: SharedFlow<Event> = _events.asSharedFlow()
@@ -168,7 +182,14 @@ class DeviceStore(
         phoneState.applyTo(ctx)
 
         val previous = tracked[ad.address]
-        val state = ctx.state ?: previous?.ui?.state
+        // Typed sticky state: a packet with state replaces it, a state-less
+        // packet preserves it (and the lifecycle / Cast flag).
+        val stickyState = ctx.state ?: previous?.stickyState
+        val state = stickyState
+        val isCast = if (ctx.state != null) ctx.state == CAST_AWAKE_STATE
+            else previous?.isCast ?: false
+        val lifecycle = if (ctx.state != null) DeviceLifecycle.Active
+            else previous?.lifecycle ?: DeviceLifecycle.Active
         // A state-less packet runs only Fallback, whose generic types
         // (e.g. "Smart TV / STB") must not downgrade a specific type
         // already decoded; a specific new type still upgrades a generic.
@@ -201,15 +222,15 @@ class DeviceStore(
                 id to bytes.joinToString("") { "%02X".format(it.toInt() and 0xFF) }
             },
         )
-        tracked[ad.address] = Tracked(filter, ui)
+        tracked[ad.address] = Tracked(filter, ui, lifecycle, isCast, stickyState)
 
-        if (state != null && state != previous?.ui?.state) {
+        if (state != null && state != previous?.stickyState) {
             _events.tryEmit(
                 Event(
                     timestampMs = ad.timestampMs,
                     address = ad.address,
                     deviceName = name,
-                    oldState = previous?.ui?.state,
+                    oldState = previous?.stickyState,
                     newState = state,
                 ),
             )
@@ -224,9 +245,8 @@ class DeviceStore(
         val rssi = tracked[address]?.ui?.smoothedRssi ?: return null
         calibration[address] = rssi
         val ui = tracked[address]?.ui ?: return rssi
-        tracked[address] = Tracked(
-            tracked[address]!!.filter,
-            ui.copy(distanceM = distanceFromRef(rssi, rssi), calibratedRefRssi = rssi),
+        tracked[address] = tracked[address]!!.copy(
+            ui = ui.copy(distanceM = distanceFromRef(rssi, rssi), calibratedRefRssi = rssi),
         )
         publish()
         return rssi
@@ -237,9 +257,8 @@ class DeviceStore(
         if (calibration.remove(address) == null) return
         val ui = tracked[address]?.ui ?: return
         val distance = ui.smoothedRssi?.let { calcDist(it.toInt(), ui.txPower) }
-        tracked[address] = Tracked(
-            tracked[address]!!.filter,
-            ui.copy(distanceM = distance, calibratedRefRssi = null),
+        tracked[address] = tracked[address]!!.copy(
+            ui = ui.copy(distanceM = distance, calibratedRefRssi = null),
         )
         publish()
     }
@@ -254,24 +273,32 @@ class DeviceStore(
         val iterator = tracked.entries.iterator()
         while (iterator.hasNext()) {
             val entry = iterator.next()
-            val ui = entry.value.ui
+            val trackedEntry = entry.value
+            val ui = trackedEntry.ui
             val ageMs = nowMs - ui.lastSeenMs
+            // Silence check first: a Cast device past EXPIRY_MS becomes
+            // CastSilent in this sweep and Expired only on the next one.
             when {
-                ageMs > EXPIRY_MS -> iterator.remove()
-                ui.state == CAST_AWAKE_STATE && ageMs > CAST_SILENCE_MS -> {
-                    tracked[entry.key] = Tracked(
-                        entry.value.filter,
-                        ui.copy(state = CAST_SILENT_STATE, stateKind = stateKind(CAST_SILENT_STATE)),
+                trackedEntry.lifecycle == DeviceLifecycle.Active && trackedEntry.isCast &&
+                    ageMs > CAST_SILENCE_MS -> {
+                    tracked[entry.key] = trackedEntry.copy(
+                        ui = ui.copy(state = CAST_SILENT_STATE, stateKind = stateKind(CAST_SILENT_STATE)),
+                        lifecycle = DeviceLifecycle.CastSilent,
+                        stickyState = CAST_SILENT_STATE,
                     )
                     _events.tryEmit(
                         Event(
                             timestampMs = nowMs,
                             address = entry.key,
                             deviceName = ui.name,
-                            oldState = ui.state,
+                            oldState = trackedEntry.stickyState,
                             newState = CAST_SILENT_STATE,
                         ),
                     )
+                }
+                ageMs > EXPIRY_MS -> {
+                    lastLifecycle[entry.key] = DeviceLifecycle.Expired
+                    iterator.remove()
                 }
             }
         }
@@ -279,9 +306,19 @@ class DeviceStore(
 
     private fun publish() {
         _devices.value = tracked.values.map { it.ui }.associateBy { it.address }
+        tracked.forEach { (address, entry) -> lastLifecycle[address] = entry.lifecycle }
+        _lifecycles.value = lastLifecycle.toMap()
     }
 
-    private data class Tracked(val filter: KalmanFilter, val ui: DeviceUi)
+    private data class Tracked(
+        val filter: KalmanFilter,
+        val ui: DeviceUi,
+        val lifecycle: DeviceLifecycle,
+        /** Typed Cast flag (set from the decoded state at ingestion, not re-derived in sweep). */
+        val isCast: Boolean,
+        /** Typed sticky state: the last state-bearing packet's state, preserved across state-less packets. */
+        val stickyState: String?,
+    )
 
     companion object {
         const val CAST_SILENCE_MS = 60_000L

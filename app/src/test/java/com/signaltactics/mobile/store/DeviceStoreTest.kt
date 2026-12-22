@@ -103,6 +103,7 @@ class DeviceStoreTest {
         assertEquals(1, events.size)
         val ui = store.devices.value.getValue("AA:BB:CC:DD:EE:FF")
         assertEquals("STATUS: SCREEN ON / ACTIVE", ui.state)
+        assertEquals(DeviceLifecycle.Active, store.lifecycle("AA:BB:CC:DD:EE:FF"))
         assertEquals("Samsung SmartTV", ui.type)
         assertEquals(2, ui.seenCount)
         assertTrue(ui.smoothedRssi!! > -61.0 && ui.smoothedRssi!! < -59.0)
@@ -150,6 +151,7 @@ class DeviceStoreTest {
         runCurrent()
         assertEquals("STATUS: AWAKE / CAST READY",
             store.devices.value.getValue("AA:BB:CC:DD:EE:FF").state)
+        assertEquals(DeviceLifecycle.Active, store.lifecycle("AA:BB:CC:DD:EE:FF"))
         assertEquals(1, events.size)
 
         clock.now += 60_000L
@@ -157,6 +159,7 @@ class DeviceStoreTest {
         runCurrent()
         assertEquals("STATUS: AWAKE / CAST READY",
             store.devices.value.getValue("AA:BB:CC:DD:EE:FF").state)
+        assertEquals(DeviceLifecycle.Active, store.lifecycle("AA:BB:CC:DD:EE:FF"))
 
         clock.now += 1L
         store.tick()
@@ -165,6 +168,7 @@ class DeviceStoreTest {
         assertEquals("STATUS: AWAKE / CAST READY", events[1].oldState)
         assertEquals("UNKNOWN", events[1].newState)
         assertEquals("UNKNOWN", store.devices.value.getValue("AA:BB:CC:DD:EE:FF").state)
+        assertEquals(DeviceLifecycle.CastSilent, store.lifecycle("AA:BB:CC:DD:EE:FF"))
 
         store.tick()
         runCurrent()
@@ -181,6 +185,7 @@ class DeviceStoreTest {
         store.onAdvertisement(cast(clock))
         assertEquals("STATUS: AWAKE / CAST READY",
             store.devices.value.getValue("AA:BB:CC:DD:EE:FF").state)
+        assertEquals(DeviceLifecycle.Active, store.lifecycle("AA:BB:CC:DD:EE:FF"))
     }
 
     @Test fun `device unseen over 120s expires, at 120s it stays`() = runTest {
@@ -194,6 +199,7 @@ class DeviceStoreTest {
         clock.now += 1L
         store.tick()
         assertTrue(store.devices.value.isEmpty())
+        assertEquals(DeviceLifecycle.Expired, store.lifecycle("AA:BB:CC:DD:EE:FF"))
     }
 
     @Test fun `reappearing after expiry starts fresh`() = runTest {
@@ -255,5 +261,62 @@ class DeviceStoreTest {
             store.devices.value.getValue("AA:BB:CC:DD:EE:FF").state)
         assertEquals("STATUS: AWAKE / CAST READY",
             store.devices.value.getValue("11:22:33:44:55:66").state)
+    }
+
+    @Test fun `CastSilent then Expired ordering 61s silence then 121s expiry`() = runTest {
+        val clock = FakeClock()
+        val store = DeviceStore(clock)
+        store.onAdvertisement(cast(clock))
+        clock.now += 61_000L
+        store.tick()
+        assertEquals(DeviceLifecycle.CastSilent, store.lifecycle("AA:BB:CC:DD:EE:FF"))
+        assertEquals("UNKNOWN", store.devices.value.getValue("AA:BB:CC:DD:EE:FF").state)
+        clock.now += 60_000L // age 121s
+        store.tick()
+        assertTrue(store.devices.value.isEmpty())
+        assertEquals(DeviceLifecycle.Expired, store.lifecycle("AA:BB:CC:DD:EE:FF"))
+    }
+
+    @Test fun `Cast jump to 121s becomes CastSilent first, not Expired`() = runTest {
+        val clock = FakeClock()
+        val store = DeviceStore(clock)
+        store.onAdvertisement(cast(clock))
+        clock.now += 121_000L
+        store.tick()
+        // Silence check runs before expiry: still tracked as CastSilent.
+        assertTrue(store.devices.value.containsKey("AA:BB:CC:DD:EE:FF"))
+        assertEquals("UNKNOWN", store.devices.value.getValue("AA:BB:CC:DD:EE:FF").state)
+        assertEquals(DeviceLifecycle.CastSilent, store.lifecycle("AA:BB:CC:DD:EE:FF"))
+        store.tick()
+        assertTrue(store.devices.value.isEmpty())
+        assertEquals(DeviceLifecycle.Expired, store.lifecycle("AA:BB:CC:DD:EE:FF"))
+    }
+
+    @Test fun `stateless packet keeps CastSilent sticky state and lifecycle`() = runTest {
+        val clock = FakeClock()
+        val store = DeviceStore(clock)
+        store.onAdvertisement(cast(clock))
+        clock.now += 61_000L
+        store.tick()
+        assertEquals(DeviceLifecycle.CastSilent, store.lifecycle("AA:BB:CC:DD:EE:FF"))
+        store.onAdvertisement(stateless(clock))
+        val ui = store.devices.value.getValue("AA:BB:CC:DD:EE:FF")
+        assertEquals("UNKNOWN", ui.state)
+        assertEquals(DeviceLifecycle.CastSilent, store.lifecycle("AA:BB:CC:DD:EE:FF"))
+        assertEquals(2, ui.seenCount)
+    }
+
+    @Test fun `CastSilence keys off typed flag, not state string`() = runTest {
+        // A Cast device that received a state-bearing non-Cast packet is no longer Cast.
+        val clock = FakeClock()
+        val store = DeviceStore(clock)
+        store.onAdvertisement(cast(clock))
+        store.onAdvertisement(samsung(clock, "20"))
+        assertEquals(DeviceLifecycle.Active, store.lifecycle("AA:BB:CC:DD:EE:FF"))
+        clock.now += 61_000L
+        store.tick()
+        assertEquals("STATUS: SCREEN ON / ACTIVE",
+            store.devices.value.getValue("AA:BB:CC:DD:EE:FF").state)
+        assertEquals(DeviceLifecycle.Active, store.lifecycle("AA:BB:CC:DD:EE:FF"))
     }
 }
