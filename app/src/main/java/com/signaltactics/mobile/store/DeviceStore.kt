@@ -9,6 +9,7 @@ import com.signaltactics.mobile.decode.CastDecoder
 import com.signaltactics.mobile.decode.Clock
 import com.signaltactics.mobile.decode.DecoderRegistry
 import com.signaltactics.mobile.decode.FallbackDecoder
+import com.signaltactics.mobile.decode.IBeaconDecoder
 import com.signaltactics.mobile.decode.KalmanFilter
 import com.signaltactics.mobile.decode.LgTvDecoder
 import com.signaltactics.mobile.decode.PhoneState
@@ -60,6 +61,7 @@ class DeviceStore(
             CastDecoder(),
             XiaomiThSensorDecoder(),
             MiBandDecoder(),
+            IBeaconDecoder(),
             FallbackDecoder(),
         ),
     )
