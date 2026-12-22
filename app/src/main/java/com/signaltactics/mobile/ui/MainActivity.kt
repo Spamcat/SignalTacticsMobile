@@ -13,15 +13,16 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.lightColorScheme
-import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.signaltactics.mobile.store.DeviceStore
+import com.signaltactics.mobile.data.DeviceUi
 import com.signaltactics.mobile.util.VendorLookup
 
 enum class BottomTab(val label: String) {
@@ -32,12 +33,13 @@ class MainActivity : ComponentActivity() {
     private val vendorLookup by lazy { VendorLookup.fromAssets(this) }
 
     private val prefs by lazy { getSharedPreferences(PREFS, MODE_PRIVATE) }
-    private val onboardingDoneState = androidx.compose.runtime.mutableStateOf(false)
 
+    // Onboarding's single source of truth is prefs: render() re-reads it
+    // on every composition; there is no second mutable state mirroring it.
     private fun markOnboardingDone(startService: Boolean) {
         prefs.edit().putBoolean(KEY_ONBOARDING_DONE, true).apply()
-        onboardingDoneState.value = true
         if (startService) startScanService()
+        render()
     }
 
     private val permissionLauncher = registerForActivityResult(
@@ -49,11 +51,12 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         FavoritesStore.init(this)
-        onboardingDoneState.value = prefs.getBoolean(KEY_ONBOARDING_DONE, false)
-        if (onboardingDoneState.value) startScanService()
+        if (prefs.getBoolean(KEY_ONBOARDING_DONE, false)) startScanService()
+        render()
+    }
+
+    private fun render() {
         setContent {
-            // Utilitarian Monitor surface: light theme, system font,
-            // flat surfaces. No gradients, glass, or emoji.
             MaterialTheme(
                 colorScheme = lightColorScheme(
                     background = Color(0xFFFFFFFF),
@@ -65,65 +68,71 @@ class MainActivity : ComponentActivity() {
                 ),
             ) {
                 Surface(color = Color(0xFFFFFFFF)) {
-                if (!onboardingDoneState.value) {
-                    OnboardingScreen(
-                        onRequestPermissions = { permissionLauncher.launch(requiredPermissions().toTypedArray()) },
-                        onContinue = { markOnboardingDone(startService = true) },
-                        onSkip = { markOnboardingDone(startService = false) },
-                    )
-                } else {
-                val viewModel: MainViewModel = viewModel(
-                    factory = MainViewModel.factory { vendorLookup.lookup(it) },
-                )
-                val devices by viewModel.devices.collectAsState()
-                val favorites by viewModel.favorites.collectAsState()
-                val events by viewModel.events.collectAsState()
-                val query by viewModel.searchQuery.collectAsState()
-                var tab by rememberSaveable { mutableStateOf(BottomTab.LIST) }
-                var selected by rememberSaveable { mutableStateOf<String?>(null) }
-                val selectedDevice = devices.firstOrNull { it.address == selected }
+                    val onboardingDone = prefs.getBoolean(KEY_ONBOARDING_DONE, false)
+                    if (!onboardingDone) {
+                        OnboardingScreen(
+                            onRequestPermissions = { permissionLauncher.launch(requiredPermissions().toTypedArray()) },
+                            onContinue = { markOnboardingDone(startService = true) },
+                            onSkip = { markOnboardingDone(startService = false) },
+                        )
+                    } else {
+                        val viewModel: MainViewModel = viewModel(
+                            factory = MainViewModel.factory { vendorLookup.lookup(it) },
+                        )
+                        val devices by viewModel.devices.collectAsState()
+                        val favorites by viewModel.favorites.collectAsState()
+                        val events by viewModel.events.collectAsState()
+                        val query by viewModel.searchQuery.collectAsState()
+                        var tab by rememberSaveable { mutableStateOf(BottomTab.LIST) }
+                        var selected by rememberSaveable { mutableStateOf<String?>(null) }
+                        val selectedDevice = devices.firstOrNull { it.address == selected }
+                        // Clear stale selection when the selected device expires
+                        // (no longer in devices).
+                        LaunchedEffect(selected, selectedDevice) {
+                            selected = clearStaleSelection(selected, selectedDevice)
+                        }
 
-                Scaffold(
-                    bottomBar = {
-                        NavigationBar {
-                            BottomTab.entries.forEach { entry ->
-                                NavigationBarItem(
-                                    selected = tab == entry,
-                                    onClick = { tab = entry },
-                                    label = { Text(entry.label) },
-                                    icon = {},
+                        Scaffold(
+                            bottomBar = {
+                                NavigationBar {
+                                    BottomTab.entries.forEach { entry ->
+                                        NavigationBarItem(
+                                            selected = tab == entry,
+                                            onClick = { tab = entry },
+                                            label = { Text(entry.label) },
+                                            icon = {},
+                                        )
+                                    }
+                                }
+                            },
+                        ) { padding ->
+                            when (tab) {
+                                BottomTab.LIST -> DeviceListScreen(
+                                    devices = devices,
+                                    query = query,
+                                    onQueryChange = viewModel::setSearchQuery,
+                                    onDeviceClick = { selected = it.address },
+                                    favorites = favorites,
+                                    onToggleFavorite = viewModel::toggleFavorite,
+                                    modifier = Modifier.padding(padding),
+                                )
+                                BottomTab.RADAR -> RadarScreen(
+                                    devices = devices,
+                                    modifier = Modifier.padding(padding),
+                                )
+                                BottomTab.EVENTS -> EventFeed(
+                                    events = events,
+                                    modifier = Modifier.padding(padding),
                                 )
                             }
                         }
-                    },
-                ) { padding ->
-                    when (tab) {
-                        BottomTab.LIST -> DeviceListScreen(
-                            devices = devices,
-                            query = query,
-                            onQueryChange = viewModel::setSearchQuery,
-                            onDeviceClick = { selected = it.address },
-                            favorites = favorites,
-                            onToggleFavorite = viewModel::toggleFavorite,
-                            modifier = Modifier.padding(padding),
-                        )
-                        BottomTab.RADAR -> RadarScreen(
-                            devices = devices,
-                            modifier = Modifier.padding(padding),
-                        )
-                        BottomTab.EVENTS -> EventFeed(
-                            events = events,
-                            modifier = Modifier.padding(padding),
-                        )
+                        if (selectedDevice != null) {
+                            DeviceDetailSheet(
+                                device = selectedDevice,
+                                onDismiss = { selected = null },
+                            )
+                        }
                     }
-                }
-                if (selectedDevice != null) {
-                    DeviceDetailSheet(
-                        device = selectedDevice,
-                        onDismiss = { selected = null },
-                    )
-                }
-                }
                 }
             }
         }
@@ -151,5 +160,9 @@ class MainActivity : ComponentActivity() {
     companion object {
         private const val PREFS = "signaltactics_onboarding"
         private const val KEY_ONBOARDING_DONE = "onboarding_done"
+
+        /** Reset [selected] to null when its device has expired (no longer present). */
+        internal fun clearStaleSelection(selected: String?, selectedDevice: DeviceUi?): String? =
+            if (selected != null && selectedDevice == null) null else selected
     }
 }

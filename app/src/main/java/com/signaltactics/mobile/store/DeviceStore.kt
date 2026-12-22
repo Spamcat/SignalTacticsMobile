@@ -97,7 +97,7 @@ class DeviceStore(
 ) {
     private val registry: DecoderRegistry = registry ?: DecoderRegistry(
         listOf(
-            SamsungTvDecoder(clock),
+            SamsungTvDecoder(),
             LgTvDecoder(),
             AppleContinuityDecoder(phoneState),
             QuestDecoder(),

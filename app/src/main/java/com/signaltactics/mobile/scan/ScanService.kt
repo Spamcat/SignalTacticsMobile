@@ -94,6 +94,14 @@ object ScanHolder {
  */
 class ScanService : Service() {
 
+    /** Explicit lifecycle: [NotStarted] -> [Running] -> [Destroyed]. */
+    enum class LifecycleState { NotStarted, Running, Destroyed }
+
+    /** Explicit watchdog verdict for one tick. */
+    enum class WatchdogState { Healthy, Silent, PeriodicDue }
+
+    internal var state: LifecycleState = LifecycleState.NotStarted
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private var scanner: BleScanner? = null
@@ -104,12 +112,10 @@ class ScanService : Service() {
     private val snapshotLock = Any()
 
     @Volatile
-    private var lastAdvertisementMs = 0L
+    private var lastAdvertisementMs: Long? = null
 
     @Volatile
-    private var lastScanRestartMs = 0L
-
-    private var started = false
+    private var lastScanRestartMs: Long? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -118,8 +124,10 @@ class ScanService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         startForegroundService()
-        if (started) return START_STICKY
-        started = true
+        if (state == LifecycleState.Running) return START_STICKY
+        state = LifecycleState.Running
+        lastAdvertisementMs = null
+        lastScanRestartMs = null
 
         val db = AppDatabase.getInstance(applicationContext)
         val dao: HistoryDao = db.historyDao()
@@ -161,10 +169,9 @@ class ScanService : Service() {
             while (isActive) {
                 delay(WATCHDOG_INTERVAL_MS)
                 val now = System.currentTimeMillis()
-                val silent = lastAdvertisementMs > 0 && now - lastAdvertisementMs > SILENCE_RESTART_MS
-                val due = now - lastScanRestartMs > PERIODIC_RESTART_MS
-                if (silent || due) {
-                    Log.w(TAG, "Restarting scan session (silent=$silent due=$due)")
+                val watchdog = decideWatchdog(lastAdvertisementMs, lastScanRestartMs, now)
+                if (watchdog != WatchdogState.Healthy) {
+                    Log.w(TAG, "Restarting scan session (watchdog=$watchdog)")
                     scanner?.restart()
                     lastScanRestartMs = now
                 }
@@ -199,7 +206,9 @@ class ScanService : Service() {
         store = null
         if (current != null) ScanHolder.detach(current)
         lastSnapshotMs.clear()
-        started = false
+        lastAdvertisementMs = null
+        lastScanRestartMs = null
+        state = LifecycleState.Destroyed
         stopForeground(STOP_FOREGROUND_REMOVE)
         scope.cancel()
         super.onDestroy()
@@ -287,5 +296,18 @@ class ScanService : Service() {
         const val WATCHDOG_INTERVAL_MS = 10_000L
         const val SILENCE_RESTART_MS = 20_000L
         const val PERIODIC_RESTART_MS = 120_000L
+
+        /** Pure watchdog decision; null timestamps mean "never" (no 0L sentinel). */
+        internal fun decideWatchdog(
+            lastAdvertisementMs: Long?,
+            lastScanRestartMs: Long?,
+            nowMs: Long,
+        ): WatchdogState = when {
+            lastAdvertisementMs != null && nowMs - lastAdvertisementMs > SILENCE_RESTART_MS ->
+                WatchdogState.Silent
+            lastScanRestartMs == null || nowMs - lastScanRestartMs > PERIODIC_RESTART_MS ->
+                WatchdogState.PeriodicDue
+            else -> WatchdogState.Healthy
+        }
     }
 }
