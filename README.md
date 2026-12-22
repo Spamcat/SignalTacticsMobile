@@ -79,6 +79,7 @@ Initial public version: **0.1.0** (December 2026).
 
 ## Screenshots
 
-<img src="docs/screenshots/device-list.png" width="300" alt="Device list">
-
-<img src="docs/screenshots/device-detail.png" width="300" alt="Device detail">
+<table><tr>
+<td><img src="docs/screenshots/device-list.png" width="300" alt="Device list"></td>
+<td><img src="docs/screenshots/device-detail.png" width="300" alt="Device detail"></td>
+</tr></table>
