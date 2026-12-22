@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.signaltactics.mobile.data.DeviceUi
 
@@ -119,7 +120,8 @@ fun DeviceListScreen(
         val groups = groupDevices(devices, favorites)
         if (groups.isEmpty()) {
             Text(
-                "No devices yet. Scanning starts after permissions are granted.",
+                if (query.isNotBlank()) "No devices match \"$query\"."
+                else "No devices yet. Scanning starts after permissions are granted.",
                 modifier = Modifier.padding(16.dp),
             )
             return@Column
@@ -177,17 +179,26 @@ private fun DeviceRow(
                 text = device.name?.takeIf { it.isNotBlank() } ?: device.type ?: "Unknown device",
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = device.address,
                 style = MaterialTheme.typography.bodySmall,
                 fontFamily = FontFamily.Monospace,
+                maxLines = 1,
+                softWrap = false,
             )
             if (device.type != null) {
-                Text(text = device.type, style = MaterialTheme.typography.bodySmall)
+                Text(
+                    text = device.type,
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
-        Column {
+        Column(Modifier.weight(1f)) {
             Text(
                 text = device.state ?: "No state",
                 style = MaterialTheme.typography.bodySmall,
