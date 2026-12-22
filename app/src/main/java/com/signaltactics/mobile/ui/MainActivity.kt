@@ -137,6 +137,9 @@ class MainActivity : ComponentActivity() {
      * then this becomes a plain startForegroundService call.
      */
     private fun startScanService() {
+        // FGS type connectedDevice requires a granted BLE permission (API 36);
+        // starting it ungranted crashes the process.
+        if (!allPermissionsGranted(this)) return
         try {
             val serviceClass = Class.forName("com.signaltactics.mobile.scan.ScanService")
             startForegroundService(Intent(this, serviceClass))
